@@ -23,7 +23,8 @@ pub enum ShellError {
     RenderThread(String),
 }
 
-/// What draws the window.
+/// What draws the window when it opens. One that fails later gives way to another (a reset driver, a lost device), so
+/// the application goes on; `W-RENDER-006` tells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Renderer {
     /// wgpu, then glow where wgpu finds no adapter it can use, then the CPU renderer (also when the surface only
@@ -164,6 +165,7 @@ pub struct WindowOptions {
     /// Whether and how fast the text caret blinks; `ZELAZO_CARET_BLINK=0` makes it steady whatever this says.
     pub caret_blink: CaretBlink,
     pub wheel_step: WheelStep,
+    pub middle_scroll: MiddleScroll,
     /// The application's clock stands from the start and only control requests move it (`window {clock_frozen}`
     /// lets it run): pictures of a moving screen are reproducible. `ZELAZO_CLOCK=frozen` does the same.
     pub frozen_clock: bool,
@@ -201,7 +203,7 @@ pub struct WindowOptions {
     /// does not wait for the display; `0` lifts that too.
     pub max_frame_rate: Option<u32>,
     /// Video frames drawn by the CPU renderer (`Renderer::Cpu`, `CpuGl`) are scaled by nearest pixels instead of
-    /// bilinear sampling: on 32-bit Arm, where `vello_cpu` has no SIMD level (`EXTERNAL_DEPS.md` VC-2), bilinear sampling
+    /// bilinear sampling: on 32-bit Arm, where `vello_cpu` has no SIMD level (`EXTERNAL_DEPS.md` `vello_cpu`), bilinear sampling
     /// of a camera at window size is slow (about a second a frame with the rasterizer used before, to be measured again). `ZELAZO_CPU_VIDEO=nearest|bilinear` does the same and wins. The GPU renderers always sample
     /// bilinearly.
     pub cpu_video_nearest: bool,
@@ -257,18 +259,16 @@ pub struct WindowOptions {
 }
 
 /// Whether and how fast the text caret blinks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CaretBlink {
-    /// On for this long, then off for as long; [`crate::BLINK_MS`] by default, as on Windows. Zero is steady.
+    /// As the user set it in the system (Windows, macOS, GNOME through the portal with the feature
+    /// `system-preferences`), and where the system does not say it, [`crate::BLINK_MS`].
+    #[default]
+    System,
+    /// On for this long, then off for as long. Zero is steady.
     Every(Duration),
     /// Always lit: a window compared with screenshots, or a user who asked for no blinking.
     Steady,
-}
-
-impl Default for CaretBlink {
-    fn default() -> Self {
-        Self::Every(Duration::from_millis(crate::blink::BLINK_MS))
-    }
 }
 
 impl CaretBlink {
@@ -276,9 +276,21 @@ impl CaretBlink {
     pub(crate) fn half_period_ms(self) -> Option<u64> {
         match self {
             Self::Every(period) => u64::try_from(period.as_millis()).ok().filter(|ms| *ms > 0),
+            Self::System => Some(crate::blink::BLINK_MS),
             Self::Steady => None,
         }
     }
+}
+
+/// Whether a press of the middle button over what scrolls, where nothing else takes it, makes that follow the pointer.
+/// `ZELAZO_MIDDLE_SCROLL` (`1` or `0`) goes before it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MiddleScroll {
+    /// On Windows only, whose programs do so; on Linux that button pastes, on macOS it has no habit.
+    #[default]
+    System,
+    On,
+    Off,
 }
 
 /// How far one notch of a mouse wheel scrolls, in units of layout: 40 by default (egui's step; Slint and iced take
@@ -333,6 +345,15 @@ impl WindowOptions {
             CaretBlink::Steady
         } else {
             self.caret_blink
+        }
+    }
+
+    pub(crate) fn middle_scrolls(&self) -> bool {
+        match (std::env::var("ZELAZO_MIDDLE_SCROLL").as_deref(), self.middle_scroll) {
+            (Ok("1"), _) => true,
+            (Ok("0"), _) | (_, MiddleScroll::Off) => false,
+            (_, MiddleScroll::On) => true,
+            (_, MiddleScroll::System) => cfg!(windows),
         }
     }
 

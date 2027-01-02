@@ -1,6 +1,6 @@
 use zelazo_ir::{
-    Code, DataValue, Dimension, Display, Edges, FlexDirection, Layer, LayoutStyle, MAX_DEPTH, Node, NodeKey, Overflow,
-    Position, Primitive, Role, Size, Style,
+    Code, DataValue, Dimension, Display, Edges, FlexDirection, Layer, LayoutStyle, MAX_DEPTH, Node, NodeKey, NodeMark,
+    Overflow, Position, Primitive, Role, Size, Style,
 };
 use zelazo_layout::{EstimateMeasure, Layout, Point, Rect, layout_window};
 
@@ -376,7 +376,7 @@ fn a_node_that_overhangs_does_not_make_the_boxes_around_it_overflow_and_other_co
                 s.inset.top = Some(-2.0);
             }))
             .child(sized("count", 30.0, 16.0));
-        badge.overhangs = overhangs;
+        badge.marks.set(NodeMark::Overhangs, overhangs);
         badge
     };
     let row = |overhangs: bool, wide: f32| {

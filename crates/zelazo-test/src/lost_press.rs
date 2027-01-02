@@ -8,14 +8,18 @@ use crate::{KeyOutcome, harness::HarnessCore};
 impl HarnessCore {
     /// What Escape does while something is dragged; `None` when it is left to the nodes that hear keys.
     pub(crate) fn key_takes_drag_back(&mut self, key: Key) -> Option<KeyOutcome<AnyMsg>> {
+        let scrolled = self.end_middle_scroll();
         if key != Key::Escape {
             return None;
+        }
+        if scrolled {
+            return Some(KeyOutcome::Ignored);
         }
         self.keep_press_alive();
         let heard = self
             .dragged_node()
             .is_some_and(|dragged| self.handles(dragged, EventKind::DragCancel));
-        if !self.carrying() && !heard && !self.drags_number() {
+        if !self.carrying() && !self.moves_text() && !heard && !self.drags_number() {
             return None;
         }
         Some(self.take_press_away().map_or(KeyOutcome::Ignored, KeyOutcome::Message))
@@ -37,6 +41,7 @@ impl HarnessCore {
     pub(crate) fn lose_press(&mut self) -> Option<AnyMsg> {
         self.keep_press_alive();
         self.bar_grab = None;
+        self.end_middle_scroll();
         let number = self.drags_number();
         let dragged = self.tracker.pressed().filter(|_| self.dragged).cloned();
         self.dragged = false;

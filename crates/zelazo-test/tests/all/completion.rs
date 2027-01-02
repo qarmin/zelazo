@@ -317,3 +317,42 @@ fn a_list_scrolled_by_the_wheel_starts_from_its_top_for_another_word() {
     h.type_text("line", "o").unwrap();
     assert!(marked_is_shown(&mut h), "the one Enter takes is in view again");
 }
+
+#[test]
+fn a_long_suggestion_in_a_narrow_window_is_cut_with_an_ellipsis_and_not_by_the_window() {
+    struct Narrow(CompletionState);
+    impl App for Narrow {
+        type Msg = CompletionInput;
+
+        fn update(&mut self, input: CompletionInput) -> Task<CompletionInput> {
+            drop(self.0.apply(input));
+            Task::none()
+        }
+
+        fn view(&self, cx: &ViewCx) -> Element<CompletionInput> {
+            let query = CompletionQuery::in_text(cx, "line", "ro", is_word_char);
+            let long = Suggestion::new("row_with_a_name_that_is_longer_than_the_window").note("a word");
+            with_completion(
+                cx,
+                "line",
+                &self.0,
+                query,
+                |query| query.matching([long]),
+                |list| text_input(cx, "line", "Line", "ro").build_with_popup(list),
+                |input| input,
+            )
+        }
+    }
+    let mut h = Harness::new(Narrow(CompletionState::default())).size(200, 300);
+    h.focus("line").unwrap();
+    h.press_key(Key::Space, Modifiers::CTRL).unwrap();
+    let list = h.rect("line-suggestions").unwrap();
+    assert!(list.x >= 0.0 && list.right() <= 200.0, "{list:?}");
+    h.resize(900, 300);
+    assert_eq!(
+        h.rect("line-suggestions").unwrap().width,
+        420.0,
+        "the most in a wide one"
+    );
+    h.assert_clean();
+}

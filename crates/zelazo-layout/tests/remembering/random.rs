@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use zelazo_ir::{
-    Dimension, Display, Edges, FlexDirection, Layer, LayoutStyle, Node, NodeKey, Overflow, Position, Size, Style,
-    WritingDirection,
+    Dimension, Display, Edges, FlexDirection, Layer, LayoutStyle, Node, NodeKey, NodeMark, Overflow, Position, Size,
+    Style, WritingDirection,
 };
 
 pub(crate) struct Random(pub(crate) u64);
@@ -64,7 +64,7 @@ impl Spec {
         if self.look.popup {
             node.layer = Layer::Popup;
         }
-        node.overhangs = self.look.overhangs;
+        node.marks.set(NodeMark::Overhangs, self.look.overhangs);
         node.placement = self.look.placement;
         node
     }

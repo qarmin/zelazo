@@ -27,11 +27,19 @@ pub(super) struct Place {
     spare: Option<Vec<u8>>,
     last_shown: Option<Instant>,
     ime: Option<Rect>,
+    ime_composing: bool,
     pacing: pacing::Pacing,
     visibility: super::visibility::Visibility,
     input: SessionPane,
     #[cfg(feature = "accessibility")]
     access: Option<crate::access::Accessibility>,
+}
+
+impl Place {
+    /// The window and whether it can be seen.
+    pub(super) fn sight(&self) -> Option<(&super::visibility::Visibility, &winit::window::Window)> {
+        self.gfx.as_ref().map(|gfx| (&self.visibility, &*gfx.window))
+    }
 }
 
 impl<A: App> Handler<A> {
@@ -44,6 +52,7 @@ impl<A: App> Handler<A> {
         std::mem::swap(&mut self.spare, &mut place.spare);
         std::mem::swap(&mut self.last_shown, &mut place.last_shown);
         std::mem::swap(&mut self.ime, &mut place.ime);
+        std::mem::swap(&mut self.ime_composing, &mut place.ime_composing);
         std::mem::swap(&mut self.pacing, &mut place.pacing);
         std::mem::swap(&mut self.visibility, &mut place.visibility);
         #[cfg(feature = "accessibility")]
@@ -90,11 +99,40 @@ impl<A: App> Handler<A> {
     /// An event of a window besides the main one; closing it is the application's call.
     pub(super) fn other_window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if matches!(event, WindowEvent::CloseRequested) {
-            self.in_window(id, |handler| handler.session.harness_mut().close_window(id));
+            self.in_window(id, |handler| {
+                if !handler.is_stray_close() {
+                    handler.session.harness_mut().close_window(id);
+                }
+            });
         } else {
             self.in_window(id, |handler| handler.this_window_event(event_loop, event));
         }
         self.sync_windows(event_loop);
+    }
+
+    /// Ends the press in a window whose release its title bar took (`frame_pointer`).
+    pub(super) fn follow_frame_pointer(&mut self) {
+        self.frame_pointer.follow();
+        if !self.frame_pointer.release_is_lost() {
+            return;
+        }
+        let ids: Vec<WindowId> = self
+            .places
+            .iter()
+            .map(|place| place.id)
+            .chain([self.place_id])
+            .collect();
+        for id in ids {
+            self.in_window(id, |handler| {
+                let lost = handler
+                    .gfx
+                    .as_ref()
+                    .is_some_and(|gfx| handler.frame_pointer.take_lost_release(&gfx.window));
+                if lost {
+                    handler.session.released_elsewhere();
+                }
+            });
+        }
     }
 
     /// Asks for a frame in every window besides the main one that needs one.
@@ -136,6 +174,7 @@ impl<A: App> Handler<A> {
             proxy: Reporter {
                 proxy: self.proxy.clone(),
                 window: id,
+                painter: 0,
             },
             identity: crate::identity::Identity {
                 icon: self.options.icon.as_ref(),
@@ -180,6 +219,7 @@ impl<A: App> Handler<A> {
             spare: None,
             last_shown: None,
             ime: None,
+            ime_composing: false,
             pacing: pacing::Pacing::new(self.options.max_frame_rate()),
             visibility: super::visibility::Visibility::default(),
             input: SessionPane::default(),

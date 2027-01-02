@@ -485,3 +485,27 @@ fn a_muted_label_stays_legible_on_the_veil_of_a_bare_control() {
         }
     }
 }
+
+#[test]
+fn a_type_token_names_the_features_of_its_font() {
+    let file = |features: &str| {
+        let token = format!("[type.clock]\nfamily = \"sans\"\nsize = 20\nline_height = 24\nfeatures = [{features}]\n");
+        format!("format = 1\nname = \"clock\"\nextends = \"dark\"\n{token}")
+    };
+    let theme = load(&file("\"tnum\", \"-liga\"")).unwrap().theme;
+    let features = &theme.typography["clock"].features;
+    assert_eq!(
+        features.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        ["tnum", "-liga"]
+    );
+    assert_eq!(theme.typography["clock"].scaled(2.0).features, *features);
+
+    let problems = load(&file("\"tabular\"")).unwrap_err();
+    let told = problems.iter().next().unwrap();
+    assert_eq!(told.code, Code::MalformedTheme);
+    assert!(
+        told.message.contains("\"tabular\" is not written as `tnum`"),
+        "{}",
+        told.message
+    );
+}

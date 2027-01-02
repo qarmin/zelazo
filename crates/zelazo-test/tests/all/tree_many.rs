@@ -34,7 +34,7 @@ impl App for Browser {
         match self.tree.apply(input, &self.rows) {
             TreeOutcome::Activated(id) => self.opened = Some(id),
             TreeOutcome::Menu(menu) => self.menu = Some(menu),
-            TreeOutcome::Changed => {}
+            TreeOutcome::Changed | TreeOutcome::Dropped(_) => {}
         }
         self.flatten();
         Task::none()

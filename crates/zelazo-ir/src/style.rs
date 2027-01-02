@@ -441,7 +441,18 @@ pub enum Cursor {
     RowResize,
     NotAllowed,
     Crosshair,
+    /// The window does not answer until the work is done.
     Wait,
+    /// Work goes on, and the window can be used meanwhile.
+    Progress,
+    /// A press explains what is here.
+    Help,
+    /// What is dragged is copied here.
+    Copy,
+    /// What is dragged becomes a link or a shortcut here.
+    Alias,
+    ZoomIn,
+    ZoomOut,
     /// The top or bottom edge of a window resizes it.
     NsResize,
     /// The left or right edge of a window resizes it.
@@ -450,6 +461,9 @@ pub enum Cursor {
     NwseResize,
     /// The top right or bottom left corner of a window resizes it.
     NeswResize,
+    /// None at all: over a film that fills the screen, a game, a kiosk. It is back as soon as the pointer is over another
+    /// node.
+    Hidden,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

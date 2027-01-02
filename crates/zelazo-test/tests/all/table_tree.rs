@@ -77,7 +77,7 @@ impl App for Disk {
 
     fn update(&mut self, input: TableInput) -> Task<TableInput> {
         match self.state.apply(input, &self.rows) {
-            TreeTableOutcome::Changed | TreeTableOutcome::Menu(_) => {}
+            TreeTableOutcome::Changed | TreeTableOutcome::Menu(_) | TreeTableOutcome::Dropped(_) => {}
             TreeTableOutcome::Sorted { order, .. } => sort(&mut self.folders, order),
             TreeTableOutcome::Activated(id) => self.opened = Some(id),
         }

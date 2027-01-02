@@ -10,9 +10,9 @@ use zelazo_ir::{Edges, FlexDirection, LayoutStyle, Overflow, RevealFocus};
 pub use zelazo_shell::cli::CliError;
 use zelazo_text_core::{Editor, sample};
 use zelazo_widgets::{
-    CompletionInput, CompletionQuery, CompletionState, DialogButton, EditorInput, FindInput, FindState, TextMenuInput,
-    TextMenuState, apply_input, button, code_editor, column, dialog, dialog_buttons, find_bar, find_shortcut, heading,
-    is_word_char, muted, row_wrap, text_menu, with_completion, with_editor_menu, words_around,
+    CompletionInput, CompletionQuery, CompletionState, DialogButton, DialogLabel, EditorInput, FindInput, FindState,
+    TextMenuInput, TextMenuState, apply_input, button, code_editor, column, dialog, dialog_buttons_labeled, find_bar,
+    find_shortcut, heading, is_word_char, muted, row_wrap, text_menu, with_completion, with_editor_menu, words_around,
 };
 
 pub const EDITOR_KEY: &str = "editor";
@@ -201,7 +201,14 @@ fn discard_question(cx: &ViewCx) -> Element<Msg> {
         "Close the editor?",
         [
             muted("discard-text", "The text is not saved anywhere and will be lost."),
-            dialog_buttons(cx, "discard-buttons", None, answers),
+            dialog_buttons_labeled(cx, "discard-buttons", None, answers, |which| {
+                let letter = match which {
+                    DialogButton::Discard => Some('d'),
+                    DialogButton::Cancel => Some('c'),
+                    _ => None,
+                };
+                DialogLabel::new(which.label()).access_key(letter)
+            }),
         ],
     )
     .on_key(|key, _| (key == Key::Escape).then_some(Msg::KeepText))

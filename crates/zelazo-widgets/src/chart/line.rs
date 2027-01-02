@@ -13,6 +13,12 @@ use super::{
 };
 use crate::style::{colored, token};
 
+/// Between the last line of the legend and the plot, and between two lines.
+const LEGEND_GAP: f32 = 4.0;
+/// How long the piece of line before a name is.
+const LEGEND_MARK: f32 = 14.0;
+const LEGEND_STROKE: f32 = 3.0;
+
 type Text<'a> = Box<dyn Fn(f64) -> String + 'a>;
 
 /// Lines over a grid, see [`line_chart`].
@@ -65,6 +71,47 @@ fn labels(ticks: &[f64], text: Option<&(dyn Fn(f64) -> String + '_)>) -> Vec<Str
         || axis_labels(ticks),
         |text| ticks.iter().map(|value| text(*value)).collect(),
     )
+}
+
+/// How many names of the legend stand on each of its lines: as many as fit into `width`, one at least.
+fn legend_lines(cx: &ViewCx, series: &[Series], room: Room, width: f32) -> Vec<usize> {
+    let mut lines = Vec::new();
+    let mut taken = f32::INFINITY;
+    for line in series {
+        let text = cx
+            .text_width(&line.name, typography::CAPTION)
+            .unwrap_or_else(|| line.name.chars().count() as f32 * room.char);
+        let entry = LEGEND_MARK + LEGEND_STROKE + cx.space(Space::Xs) + text.ceil();
+        let beside = taken + cx.space(Space::Md) + entry;
+        match lines.last_mut() {
+            Some(names) if beside <= width => {
+                *names += 1;
+                taken = beside;
+            }
+            _ => {
+                lines.push(1);
+                taken = entry;
+            }
+        }
+    }
+    lines
+}
+
+/// Which ticks of an axis `width` long get a label when each label takes `label`: all, or those at a multiple of a
+/// larger step, so that zero keeps its own.
+fn labelled(ticks: &[f64], width: f32, label: f32) -> impl Fn(usize) -> bool {
+    let steps = ticks.len().saturating_sub(1).max(1);
+    let every = ((label * steps as f32 / width).ceil() as usize).max(1);
+    let step = match ticks {
+        [first, second, ..] => second - first,
+        _ => 1.0,
+    };
+    // Counted from the tick nearest to zero, or the first where the axis does not reach it.
+    let from = ticks
+        .iter()
+        .position(|tick| tick.abs() < step / 2.0)
+        .unwrap_or_default();
+    move |index| index.abs_diff(from).is_multiple_of(every)
 }
 
 impl<'a> LineChart<'a> {
@@ -149,11 +196,14 @@ impl<'a> LineChart<'a> {
         };
         let x_labels = labels(&x_ticks, self.x_text.as_deref());
         let room = Room::new(cx, &y_labels, &x_labels);
+        let plot_width = (width - room.y_labels - room.x_label / 2.0).max(1.0);
+        let legend_lines = legend_lines(cx, series, room, plot_width);
+        let legend_height = room.legend * legend_lines.len().max(1) as f32;
         let plot = (
             room.y_labels,
-            room.legend,
-            (width - room.y_labels - room.x_label / 2.0).max(1.0),
-            (height - room.legend - room.x_labels).max(1.0),
+            legend_height,
+            plot_width,
+            (height - legend_height - room.x_labels).max(1.0),
         );
         let to_x = |x: f64| fraction(x, x_low, x_high) as f32 * plot.2;
         let to_y = |y: f64| plot.3 - fraction(y, y_low, y_high) as f32 * plot.3;
@@ -187,7 +237,11 @@ impl<'a> LineChart<'a> {
                     ),
             );
         }
+        let shown = labelled(&x_ticks, plot.2, room.x_step);
         for (index, (value, text)) in x_ticks.iter().zip(x_labels).enumerate() {
+            if !shown(index) {
+                continue;
+            }
             let x = plot.0 + to_x(*value);
             children.push(
                 Element::container(NodeKey::formatted(format_args!("{key}-tick-x-{index}")))
@@ -254,8 +308,8 @@ impl<'a> LineChart<'a> {
                     .child(
                         Element::polyline(
                             NodeKey::formatted(format_args!("{key}-legend-{index}-mark")),
-                            vec![[0.0, 5.0], [14.0, 5.0]],
-                            3.0,
+                            vec![[0.0, 5.0], [LEGEND_MARK, 5.0]],
+                            LEGEND_STROKE,
                         )
                         .style(Style {
                             foreground: Some(line.color.clone()),
@@ -267,7 +321,8 @@ impl<'a> LineChart<'a> {
                             NodeKey::formatted(format_args!("{key}-legend-{index}-name")),
                             line.name.clone(),
                         )
-                        .style(muted.clone()),
+                        .style(muted.clone())
+                        .ellipsis(),
                     ),
             );
         }
@@ -305,12 +360,16 @@ impl<'a> LineChart<'a> {
         );
         children.push(
             Element::container(NodeKey::formatted(format_args!("{key}-legend")))
-                .layout(LayoutStyle {
-                    gap: cx.space(Space::Md),
-                    align_items: Align::Center,
-                    ..absolute(plot.0, 0.0, plot.2, room.legend - 4.0)
-                })
-                .with_children(legend),
+                .layout(absolute(plot.0, 0.0, plot.2, legend_height - LEGEND_GAP))
+                .with_children(legend_lines.into_iter().enumerate().map(|(line, names)| {
+                    Element::container(NodeKey::formatted(format_args!("{key}-legend-line-{line}")))
+                        .layout(LayoutStyle {
+                            gap: cx.space(Space::Md),
+                            align_items: Align::Center,
+                            ..absolute(0.0, room.legend * line as f32, plot.2, room.legend - LEGEND_GAP)
+                        })
+                        .with_children(legend.drain(..names))
+                })),
         );
         Element::new(key, Role::Group)
             .named(name)

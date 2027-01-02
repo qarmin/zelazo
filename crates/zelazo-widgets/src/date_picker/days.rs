@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use zelazo_app::{Element, Key, Modifiers, Space};
+use zelazo_behavior::{Date, WEEKDAY_NAMES, Weekday, days_in_month};
 use zelazo_ir::{
     Align, Edges, FlexDirection, Justify, LayoutStyle, NodeKey, Overflow, Position, Role, Shown, State, Style, Track,
     WritingDirection,
@@ -11,7 +12,6 @@ use zelazo_ir::{
 
 use super::{DAY_GAP, DateInput, DatePicker, OnInput, grid_style, grid_width};
 use crate::{
-    date::{Date, WEEKDAY_NAMES, Weekday, days_in_month},
     direction::grid_cell,
     style::{boxed, px, token},
 };

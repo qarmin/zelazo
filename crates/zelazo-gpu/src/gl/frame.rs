@@ -107,6 +107,7 @@ pub struct GlFramePresenter {
     size: Option<glow::UniformLocation>,
     corners: Corners,
     canvas: Option<Canvas>,
+    max_side: u32,
 }
 
 impl GlFramePresenter {
@@ -120,10 +121,13 @@ impl GlFramePresenter {
         )?;
         let corners = Corners::new(gl, level)?;
         // SAFETY: the context is current (the module's contract) and made `program`.
-        let size = unsafe {
+        let (size, max_side) = unsafe {
             gl.use_program(Some(program));
             gl.uniform_1_i32(gl.get_uniform_location(program, "u_frame").as_ref(), 0);
-            gl.get_uniform_location(program, "u_size")
+            (
+                gl.get_uniform_location(program, "u_size"),
+                gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE),
+            )
         };
         check(gl, "making the frame program")?;
         Ok(Self {
@@ -132,6 +136,7 @@ impl GlFramePresenter {
             size,
             corners,
             canvas: None,
+            max_side: u32::try_from(max_side).unwrap_or(0),
         })
     }
 
@@ -169,6 +174,13 @@ impl GlFramePresenter {
     fn sized(&mut self, gl: &glow::Context, size: (u32, u32)) -> Result<(&Canvas, bool), GpuError> {
         let fresh = self.canvas.as_ref().is_none_or(|canvas| canvas.size != size);
         if fresh {
+            if size.0.max(size.1) > self.max_side {
+                return Err(GpuError::TooLarge {
+                    width: size.0,
+                    height: size.1,
+                    limit: self.max_side,
+                });
+            }
             // SAFETY: the context is current (the module's contract).
             unsafe { gl.active_texture(glow::TEXTURE0) };
             let created = Self::create(gl, self.level, size)?;

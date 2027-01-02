@@ -123,6 +123,16 @@ impl CpuRenderer {
         }
     }
 
+    /// A renderer set up like this one that draws with `text` and has kept nothing yet: for other fonts.
+    #[must_use]
+    pub fn renewed(&self, text: SharedText) -> Self {
+        Self {
+            level: self.level,
+            video_scaling: self.video_scaling,
+            ..Self::new(text)
+        }
+    }
+
     /// The SIMD level to rasterize with; the reference one by default, which gives the same bytes on every machine.
     pub fn set_simd(&mut self, simd: SimdLevel) {
         self.level = simd.level();
@@ -238,6 +248,7 @@ impl CpuRenderer {
     }
 
     fn begin_pass(&mut self) {
+        self.outlines.next_pass();
         self.sprites.next_pass();
         self.runs.next_pass();
         self.pictures.next_pass();
@@ -329,9 +340,9 @@ impl CpuRenderer {
                 sampling,
             } => {
                 let image = pass.assets.image(source).map(|image| {
-                    let [_, _, width, height] =
-                        fit.place([rect.x, rect.y, rect.width, rect.height], (image.width, image.height));
-                    self.levels.drawn(source, image, (width, height), *sampling)
+                    let boxed = [rect.x, rect.y, rect.width, rect.height];
+                    let drawn = fit.drawn(boxed, (image.width, image.height));
+                    self.levels.drawn(source, image, drawn, *sampling)
                 });
                 let pixmap = image.and_then(|image| self.pictures.get(&image, *tint));
                 draw_or_missing(surface, (*rect, *fit, *sampling), pixmap.as_ref(), command, pass);

@@ -115,6 +115,19 @@ fn repainting_only_the_damaged_regions_gives_the_frame_a_full_draw_gives() {
 }
 
 #[test]
+fn a_frame_larger_than_a_texture_is_refused_and_the_next_smaller_one_drawn() {
+    for level in levels() {
+        let context = context(level);
+        let gl = context.gl();
+        let mut presenter = GlFramePresenter::new(gl, level).unwrap();
+        let refused = presenter.canvas(gl, (1 << 20, 16)).err();
+        assert!(matches!(refused, Some(GpuError::TooLarge { .. })), "{refused:?}");
+        presenter.canvas(gl, SIZE).unwrap();
+        assert!(context.check_reset().is_ok(), "nothing was reset");
+    }
+}
+
+#[test]
 fn a_cpu_frame_is_uploaded_by_regions_and_reaches_the_window_the_right_way_up() {
     for level in levels() {
         let context = context(level);

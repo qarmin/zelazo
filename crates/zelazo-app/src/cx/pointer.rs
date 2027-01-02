@@ -122,6 +122,19 @@ impl ViewCx {
         self.carried.as_ref()
     }
 
+    /// Where on the node with this key the pointer holds something the node would take (it has a message for
+    /// [`crate::DragOver::Over`]), in the coordinates of the node: for the look of a place to drop, with nothing kept in the
+    /// state. `None` while nothing is over it or it refuses. As [`Self::carried`], built again at every step of the drag.
+    pub fn carried_over(&self, key: &str) -> Option<(f32, f32)> {
+        let over = self.carried()?.over.as_ref()?;
+        self.is_key_of(&over.key, key).then_some((over.x, over.y))
+    }
+
+    /// Whether what is dragged now comes from the node with this key.
+    pub fn carries(&self, key: &str) -> bool {
+        self.carried().is_some_and(|carried| self.is_key_of(&carried.from, key))
+    }
+
     /// Whether the hint of the node with this key shows now: the pointer rested for [`crate::TOOLTIP_DELAY_MS`] on it or
     /// on anything in it that has no hint of its own, whether or not that listens for anything, or the keyboard moved
     /// the focus there. Right after another hint it takes [`crate::NEXT_TOOLTIP_DELAY_MS`]. A press, a key or the wheel

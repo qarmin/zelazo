@@ -426,14 +426,17 @@ impl Common {
 
     /// The theme asked for, of an application that has its own look in light and dark (`zelazo_theme::load_choice` of a
     /// file with `[light]` and `[dark]`): `own` as the system prefers without `--theme` and with `--theme system`, its
-    /// one variant with `light` or `dark`. A theme without the application's tokens would leave parts of it unpainted, so
+    /// one variant with `light`, `dark` or, when it has one, `high_contrast`. A theme without the application's tokens would leave parts of it unpainted, so
     /// the other built-in ones are refused; a file is the user's own affair.
     pub fn theme_of(&self, own: &ThemeChoice) -> Result<ThemeChoice, CliError> {
         match &self.theme {
             None | Some(ThemeArg::System) => Ok(own.clone()),
             Some(ThemeArg::SystemAccent) => Ok(own.clone().following_accent()),
-            Some(ThemeArg::Builtin(Builtin::Light)) => Ok(own.pick(Some(Scheme::Light)).clone().into()),
-            Some(ThemeArg::Builtin(Builtin::Dark)) => Ok(own.pick(Some(Scheme::Dark)).clone().into()),
+            Some(ThemeArg::Builtin(Builtin::Light)) => Ok(own.pick(Some(Scheme::Light), false).clone().into()),
+            Some(ThemeArg::Builtin(Builtin::Dark)) => Ok(own.pick(Some(Scheme::Dark), false).clone().into()),
+            Some(ThemeArg::Builtin(Builtin::HighContrast)) if own.high_contrast().is_some() => {
+                Ok(own.pick(None, true).clone().into())
+            }
             Some(ThemeArg::Builtin(other)) => Err(CliError::Usage(format!(
                 "--theme {}: this application has only a light and a dark look",
                 other.as_str()

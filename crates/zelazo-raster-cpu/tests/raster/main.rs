@@ -37,7 +37,7 @@ fn px(frame: &Frame, x: u32, y: u32) -> [u8; 4] {
     frame.pixel(x, y).expect("inside the frame")
 }
 
-/// Levels of coverage `vello_cpu` puts on pixels that lie outside a curve (`EXTERNAL_DEPS.md` VC-14).
+/// Levels of coverage `vello_cpu` puts on pixels that lie outside a curve (`EXTERNAL_DEPS.md` `vello_cpu`).
 const LEAK: u8 = 8;
 
 /// Whether two pixels differ by at most the leak in every channel.

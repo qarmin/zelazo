@@ -11,13 +11,17 @@ use zelazo_video::Viewer;
 
 use crate::{blink::Blink, clicks::ClickCounter, frame_log::FrameLog, session_file::SessionFile};
 
+mod away;
 mod faults;
 mod files;
 mod ime;
 mod overlay_list;
 mod pick;
 mod pointer;
+mod preferred;
 mod slow;
+mod touchpad;
+mod typing;
 mod window_method;
 mod zoom;
 
@@ -52,6 +56,11 @@ pub struct Session<A: App> {
     pub(crate) pointer: Option<(f32, f32)>,
     /// The button that went down first and is still held.
     held: Option<PointerButton>,
+    /// It was held when the window lost the keyboard, and no release or press came since.
+    held_at_blur: bool,
+    /// The user typed since the pointer moved.
+    pub(crate) hidden_by_typing: bool,
+    typing_hides_pointer: bool,
     modifiers: Modifiers,
     pub(crate) clicks: ClickCounter,
     /// What the window did so far; copied into the harness before each request, so `stats` reports it.
@@ -63,6 +72,11 @@ pub struct Session<A: App> {
     pub(crate) blink: Blink,
     /// How long the caret stays on, and then off, in every window.
     pub(crate) blink_ms: u64,
+    /// The caret of no window blinks: the user or the application asked for that.
+    pub(crate) caret_steady: bool,
+    /// The blinking is that of the system (`CaretBlink::System`).
+    pub(crate) caret_follows_system: bool,
+    double_click_ms: u64,
     pub(crate) now_ms: u64,
     /// Wheel movement not applied yet, where the pointer was: a fast wheel sends many events a frame, and each would
     /// build the view, lay it out and hit-test it again, so they are summed and applied once.
@@ -84,6 +98,7 @@ pub struct Session<A: App> {
     /// A control client asked the window to fill its monitor or leave it (`window` with `fullscreen`).
     pub(crate) fullscreen_requested: Option<bool>,
     pub(crate) fingers: crate::touch::Fingers,
+    touchpad: touchpad::Touchpad,
     zoom: zoom::Zoom,
     files: files::DraggedFiles,
     pick: pick::Pick,
@@ -97,6 +112,8 @@ pub struct Session<A: App> {
 pub(crate) struct SessionPane {
     pointer: Option<(f32, f32)>,
     held: Option<PointerButton>,
+    held_at_blur: bool,
+    hidden_by_typing: bool,
     clicks: ClickCounter,
     counters: WindowStats,
     frames: FrameLog,
@@ -105,6 +122,7 @@ pub(crate) struct SessionPane {
     pending_drag: Option<(f32, f32)>,
     pending_move: Option<(f32, f32)>,
     fingers: crate::touch::Fingers,
+    touchpad: touchpad::Touchpad,
     zoom: zoom::Zoom,
     faults: faults::Faults,
 }
@@ -114,6 +132,8 @@ impl<A: App> Session<A> {
     pub(crate) fn trade(&mut self, pane: &mut SessionPane) {
         std::mem::swap(&mut self.pointer, &mut pane.pointer);
         std::mem::swap(&mut self.held, &mut pane.held);
+        std::mem::swap(&mut self.held_at_blur, &mut pane.held_at_blur);
+        std::mem::swap(&mut self.hidden_by_typing, &mut pane.hidden_by_typing);
         std::mem::swap(&mut self.clicks, &mut pane.clicks);
         std::mem::swap(&mut self.counters, &mut pane.counters);
         std::mem::swap(&mut self.frames, &mut pane.frames);
@@ -122,6 +142,7 @@ impl<A: App> Session<A> {
         std::mem::swap(&mut self.pending_drag, &mut pane.pending_drag);
         std::mem::swap(&mut self.pending_move, &mut pane.pending_move);
         std::mem::swap(&mut self.fingers, &mut pane.fingers);
+        std::mem::swap(&mut self.touchpad, &mut pane.touchpad);
         std::mem::swap(&mut self.zoom, &mut pane.zoom);
         std::mem::swap(&mut self.faults, &mut pane.faults);
     }
@@ -133,6 +154,9 @@ impl<A: App> Session<A> {
             server,
             pointer: None,
             held: None,
+            held_at_blur: false,
+            hidden_by_typing: false,
+            typing_hides_pointer: true,
             modifiers: Modifiers::NONE,
             clicks: ClickCounter::default(),
             counters: WindowStats::default(),
@@ -142,6 +166,9 @@ impl<A: App> Session<A> {
             clock_frozen: false,
             blink: Blink::default(),
             blink_ms: crate::blink::BLINK_MS,
+            caret_steady: false,
+            caret_follows_system: false,
+            double_click_ms: crate::clicks::INTERVAL_MS,
             now_ms: 0,
             pending_wheel: None,
             pending_drag: None,
@@ -153,6 +180,7 @@ impl<A: App> Session<A> {
             minimize_requested: None,
             fullscreen_requested: None,
             fingers: crate::touch::Fingers::default(),
+            touchpad: touchpad::Touchpad::default(),
             zoom: zoom::Zoom::default(),
             files: files::DraggedFiles::default(),
             pick: pick::Pick::default(),
@@ -286,13 +314,26 @@ impl<A: App> Session<A> {
     }
 
     pub fn key(&mut self, key: Key) {
+        self.key_with(key, self.modifiers);
+    }
+
+    /// A key with other modifiers than the ones held: those that only chose the character it types are left out.
+    pub fn key_with(&mut self, key: Key, modifiers: Modifiers) {
         if key == Key::Escape && self.picking() {
             self.set_picking(false);
             return;
         }
-        let modifiers = self.modifiers;
+        self.key_typed(key, modifiers);
         let result = self.harness_mut().press_key(key, modifiers);
         self.settle(result);
+    }
+
+    /// Alt was pressed and let go alone. One tapped while a button is held belongs to the drag, which it changes.
+    pub fn alt_tapped(&mut self) {
+        if self.held.is_none() {
+            self.key_with(Key::Alt, Modifiers::NONE);
+            self.key_up(Key::Alt);
+        }
     }
 
     /// A key let go: only the node that got its press hears it.

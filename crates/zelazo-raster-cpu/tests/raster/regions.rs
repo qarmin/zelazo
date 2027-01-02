@@ -1,6 +1,6 @@
 //! A repaint of a region must give the bytes of a full render, wherever the region starts: `vello_cpu`'s pixels depend on
 //! where its tiles lie and on every clip edge, so a region is rasterized from the context of the whole surface
-//! (`EXTERNAL_DEPS.md` VC-13).
+//! (`EXTERNAL_DEPS.md` `vello_cpu`).
 
 use zelazo_ir::LineCap;
 use zelazo_layout::Rect;

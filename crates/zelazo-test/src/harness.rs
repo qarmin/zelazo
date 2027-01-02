@@ -36,6 +36,14 @@ impl TextMetrics for EngineMetrics {
         self.0.with(|engine| engine.caret_offsets(text, typography, direction))
     }
 
+    fn base_direction(&self, text: &str, direction: WritingDirection) -> WritingDirection {
+        zelazo_text::base_direction(text, direction)
+    }
+
+    fn can_draw(&self, text: &str) -> Option<bool> {
+        Some(self.0.with(|engine| engine.can_draw(text)))
+    }
+
     fn wrapped_carets(
         &self,
         text: &str,
@@ -74,7 +82,7 @@ impl TextMetrics for EngineMetrics {
         text: &str,
         typography: &Typography,
         parts: &[Range<u32>],
-        placed: (f32, zelazo_ir::TextAlign, WritingDirection),
+        placed: (f32, zelazo_ir::TextPlacement),
     ) -> Option<Vec<(usize, [f32; 4])>> {
         Some(self.0.with(|engine| engine.part_boxes(text, typography, parts, placed)))
     }
@@ -187,6 +195,7 @@ pub struct HarnessCore {
     pub(crate) reported_modifiers: Modifiers,
     /// The word or line a double or triple click selected in a text field: a drag extends by that unit.
     pub(crate) text_drag: Option<crate::text_press::TextDrag>,
+    pub(crate) text_move: Option<crate::text_move::TextMove>,
     /// A scroll bar held down with the pointer.
     pub(crate) bar_grab: Option<crate::scroll_bar::BarGrab>,
     /// A drag of the pointer scrolls (see `Harness::drag_scrolls`), and the press that may be doing so.
@@ -203,6 +212,9 @@ pub struct HarnessCore {
     /// What glides on after a release at speed.
     pub(crate) flight: Option<crate::pan::Flight>,
     pub(crate) edge_scroll: Option<crate::edge_scroll::EdgeScroll>,
+    /// Whether a press of the middle button scrolls, and the box it scrolls now.
+    pub(crate) middle_scrolls: bool,
+    pub(crate) middle_scroll: Option<crate::middle_scroll::MiddleScroll>,
     pub(crate) crossing: Option<crate::crossing::Crossing>,
     /// The item of an open menu the pointer moved onto after the last key.
     pub(crate) pointed_item: Option<NodeKey>,
@@ -251,6 +263,8 @@ pub struct HarnessCore {
     pub(crate) pane_id: zelazo_ir::WindowId,
     pub(crate) panes: Vec<crate::windows::Pane>,
     pub(crate) key_presses: crate::key_up::KeyPresses,
+    pub(crate) apple_keys: bool,
+    pub(crate) late_paste: Option<crate::late_paste::LatePaste>,
     pub(crate) type_ahead: zelazo_behavior::TypeAhead,
     pub(crate) text_history: crate::undo::TextHistory,
     pub(crate) column: Option<crate::area::Column>,
@@ -290,6 +304,7 @@ impl HarnessCore {
             held_modifiers: Modifiers::NONE,
             reported_modifiers: Modifiers::NONE,
             text_drag: None,
+            text_move: None,
             bar_grab: None,
             drag_scroll: false,
             pan: None,
@@ -299,6 +314,8 @@ impl HarnessCore {
             late_focus: None,
             flight: None,
             edge_scroll: None,
+            middle_scrolls: false,
+            middle_scroll: None,
             crossing: None,
             pointed_item: None,
             calm: None,
@@ -332,6 +349,8 @@ impl HarnessCore {
             pane_id: zelazo_ir::WindowId::MAIN,
             panes: Vec::new(),
             key_presses: crate::key_up::KeyPresses::default(),
+            apple_keys: false,
+            late_paste: None,
             type_ahead: zelazo_behavior::TypeAhead::default(),
             text_history: crate::undo::TextHistory::default(),
             column: None,
@@ -462,6 +481,7 @@ impl HarnessCore {
 
     pub(crate) fn ensure_frame(&mut self) -> Result<(), HarnessError> {
         self.follow_runtime();
+        self.ime_finish_left()?;
         if self.pane_id == zelazo_ir::WindowId::MAIN {
             let scale = self.scale;
             let noticed = self.runtime.set_window(self.window_state());
@@ -478,6 +498,7 @@ impl HarnessCore {
             self.fly()?;
         }
         self.scroll_at_edge()?;
+        self.scroll_by_middle()?;
         self.end_crossing()?;
         self.end_drag_rest()?;
         self.end_press_rest()?;
@@ -500,6 +521,7 @@ impl HarnessCore {
 
     pub fn focus(&mut self, selector: impl Into<Selector>) -> Result<(), HarnessError> {
         let key = self.resolve(selector)?;
+        self.ime_finish_before(&key)?;
         self.runtime.focus(&key)?;
         self.dirty.add(Reason::Keyboard);
         Ok(())

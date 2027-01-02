@@ -54,6 +54,7 @@ fn the_weight_of_a_variable_font_is_drawn_and_kept_apart_from_its_other_weights(
         letter_spacing: 0.0,
         italic: false,
         advances: TextAdvances::Fractional,
+        features: Vec::new(),
         parts: Vec::new(),
     };
     // The ink of the glyph from its leftmost to its rightmost point.
@@ -127,5 +128,78 @@ fn the_system_fonts_fill_in_where_a_system_font_has_the_character() {
         engine.shape(plain, &body(), None).width,
         bundled.shape(plain, &body(), None).width,
         "text the bundled fonts have is shaped by them"
+    );
+}
+
+/// `font` with the space between lines its tables ask for set to `gap`, its family named with other letters.
+fn with_line_gap(font: &[u8], gap: i16, family: (&str, &str)) -> Vec<u8> {
+    let mut font = font.to_vec();
+    let number = |font: &[u8], at: usize, bytes: usize| {
+        let part = font.get(at..at + bytes).expect("inside the font");
+        part.iter().fold(0_usize, |sum, byte| (sum << 8) | usize::from(*byte))
+    };
+    let tables = number(&font, 4, 2);
+    // `hhea` and `OS/2`, each with where its gap is.
+    for (name, field) in [(b"hhea", 8), (b"OS/2", 72)] {
+        let record = (0..tables).map(|index| 12 + 16 * index);
+        let record = record
+            .into_iter()
+            .find(|at| font.get(*at..at + 4) == Some(name))
+            .expect("the table");
+        let at = number(&font, record + 8, 4) + field;
+        font.get_mut(at..at + 2)
+            .expect("the field")
+            .copy_from_slice(&gap.to_be_bytes());
+    }
+    let wide = |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_be_bytes).collect() };
+    let (old, new) = (wide(family.0), wide(family.1));
+    assert_eq!(old.len(), new.len(), "the table keeps its places");
+    for at in 0..font.len() - old.len() {
+        if font.get(at..at + old.len()) == Some(&old) {
+            font.get_mut(at..at + old.len())
+                .expect("the name")
+                .copy_from_slice(&new);
+        }
+    }
+    font
+}
+
+#[test]
+fn the_space_a_font_asks_for_between_lines_moves_no_line_in_its_box() {
+    let mut engine = TextEngine::new();
+    let gapped = with_line_gap(JETBRAINS_MONO_REGULAR, 700, (MONO_FAMILY, "JetBrains Gaps"));
+    assert_eq!(engine.add_font(gapped), Ok(vec!["JetBrains Gaps".to_owned()]));
+    let typography = |family: FontFamily| Typography { family, ..body() };
+    let mut line = |family: FontFamily| {
+        let shaped = engine.shape("Hxg\nHxg", &typography(family), None);
+        let baselines: Vec<_> = shaped
+            .runs
+            .iter()
+            .flat_map(|run| &run.glyphs)
+            .map(|glyph| glyph.y)
+            .collect();
+        (shaped.height, baselines)
+    };
+    assert_eq!(
+        line(FontFamily::Named("JetBrains Gaps".to_owned())),
+        line(FontFamily::Mono)
+    );
+}
+
+#[test]
+fn a_caret_stands_between_the_letters_of_a_ligature() {
+    let mut engine = TextEngine::new();
+    let ligature = ["ffi", "fi", "fl", "ff"].into_iter().find(|text| {
+        let shaped = engine.shape(text, &body(), None);
+        shaped.runs.iter().map(|run| run.glyphs.len()).sum::<usize>() < text.len()
+    });
+    let text = ligature.expect("Noto Sans has one");
+    let offsets = engine.caret_offsets(text, &body(), zelazo_ir::WritingDirection::Ltr);
+    assert_eq!(offsets.len(), text.len() + 1);
+    assert!(
+        offsets
+            .windows(2)
+            .all(|pair| matches!(pair, [left, right] if left + 1.0 < *right)),
+        "{text}: {offsets:?}"
     );
 }

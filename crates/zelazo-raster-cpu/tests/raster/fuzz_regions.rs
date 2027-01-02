@@ -1,7 +1,7 @@
 //! Random boxes, texts, shadows, lines, gradients, backdrops, scaled pictures and videos and rounded clips at any fraction of a pixel: a repaint of a region gives the bytes of
 //! a full render, and what comes or goes stays inside the regions `diff` reports.
 
-use zelazo_ir::{GradientShape, LineCap, MediaFit, NodeKey, Sampling, TextDecoration, TextPlacement};
+use zelazo_ir::{GradientShape, LineCap, MediaFit, NineSlice, NodeKey, Sampling, TextDecoration, TextPlacement};
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::{CpuRenderer, Frame};
 use zelazo_scene::{
@@ -23,6 +23,8 @@ const PICTURES: [(&str, u32, u32); 4] = [
 ];
 /// A grey frame, which is sampled from its levels when drawn small.
 const CAMERA: &str = "camera";
+
+const SLICE: NineSlice = NineSlice::new(20, 16, 0).borders([3, 5, 4, 2]);
 
 struct Random(u64);
 
@@ -77,7 +79,12 @@ impl Random {
             5 | 6 => Op::Image {
                 rect,
                 source: self.one_of(&PICTURES).0.to_owned(),
-                fit: self.one_of(&[MediaFit::Fill, MediaFit::Contain, MediaFit::Cover]),
+                fit: self.one_of(&[
+                    MediaFit::Fill,
+                    MediaFit::Contain,
+                    MediaFit::Cover,
+                    MediaFit::Sliced(SLICE),
+                ]),
                 tint: if self.below(2) == 0 { Color::white() } else { color },
                 sampling: self.one_of(&[Sampling::Linear, Sampling::Nearest]),
             },

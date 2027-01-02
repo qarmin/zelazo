@@ -5,14 +5,18 @@
 
 use std::sync::Arc;
 
-use rustc_hash::FxHashMap;
 use vello_cpu::Pixmap;
 
-use crate::pixel::new_pixmap;
+use crate::{
+    media::pixmap_bytes,
+    pixel::new_pixmap,
+    recent::{Limits, Recent},
+};
 
-/// Passes an unused picture survives, and the bytes above which all are dropped.
-const KEEP_PASSES: u64 = 64;
-const MAX_BYTES: usize = 32 << 20;
+const LIMITS: Limits = Limits {
+    passes: Some(64),
+    bytes: 32 << 20,
+};
 /// Pixels of the largest text picture; a bigger text (a paragraph) is drawn glyph by glyph.
 pub(crate) const MAX_PIXELS: usize = 2048 * 64;
 
@@ -24,13 +28,13 @@ pub(crate) fn too_big(ink_width: f32, ink_height: f32) -> bool {
     (ink_width - HINTED).max(0.0) * (ink_height - HINTED).max(0.0) > MAX_PIXELS as f32
 }
 
+#[derive(Clone)]
 pub(crate) struct RunPicture {
     pub(crate) pixmap: Arc<Pixmap>,
     /// Offset of the picture from the whole pixel at or left of and above the text's origin.
     pub(crate) left: i32,
     pub(crate) top: i32,
     pub(crate) glyphs: usize,
-    used: u64,
 }
 
 /// One glyph picture at its whole pixel offset from the text's origin.
@@ -40,52 +44,35 @@ pub(crate) struct Placed {
     pub(crate) top: i32,
 }
 
-#[derive(Default)]
-pub(crate) struct TextRuns {
-    /// `None` remembers a text that is drawn glyph by glyph.
-    kept: FxHashMap<u64, Option<RunPicture>>,
-    bytes: usize,
-    pass: u64,
+/// `None` remembers a text that is drawn glyph by glyph.
+pub(crate) struct TextRuns(Recent<u64, Option<RunPicture>>);
+
+impl Default for TextRuns {
+    fn default() -> Self {
+        Self(Recent::new(LIMITS))
+    }
 }
 
 impl TextRuns {
     pub(crate) fn next_pass(&mut self) {
-        self.pass += 1;
-        if self.pass.is_multiple_of(KEEP_PASSES) {
-            let oldest = self.pass - KEEP_PASSES;
-            self.kept
-                .retain(|_, run| run.as_ref().is_none_or(|run| run.used >= oldest));
-            self.bytes = self.kept.values().flatten().map(|run| bytes(&run.pixmap)).sum();
-        }
+        self.0.next_pass();
     }
 
     /// `Some(None)` for a text known to be drawn glyph by glyph, `None` for one not seen.
-    pub(crate) fn get(&mut self, key: u64) -> Option<Option<&RunPicture>> {
-        let pass = self.pass;
-        let run = self.kept.get_mut(&key)?;
-        Some(run.as_mut().map(|run| {
-            run.used = pass;
-            &*run
-        }))
+    pub(crate) fn get(&mut self, key: u64) -> Option<Option<RunPicture>> {
+        self.0.get(&key).cloned()
     }
 
-    pub(crate) fn insert(&mut self, key: u64, glyphs: Option<Vec<Placed>>) -> Option<&RunPicture> {
-        if self.bytes > MAX_BYTES {
-            self.kept.clear();
-            self.bytes = 0;
-        }
-        let run = glyphs.and_then(|glyphs| compose(&glyphs, self.pass));
-        self.bytes += run.as_ref().map_or(0, |run| bytes(&run.pixmap));
-        self.kept.entry(key).insert_entry(run).into_mut().as_ref()
+    pub(crate) fn insert(&mut self, key: u64, glyphs: Option<Vec<Placed>>) -> Option<RunPicture> {
+        let run = glyphs.and_then(|glyphs| compose(&glyphs));
+        let bytes = run.as_ref().map_or(0, |run| pixmap_bytes(&run.pixmap));
+        self.0.insert(key, run.clone(), bytes);
+        run
     }
-}
-
-fn bytes(pixmap: &Pixmap) -> usize {
-    pixmap.data_as_u8_slice().len()
 }
 
 /// The glyphs drawn over each other in their order; `None` when there are none or the picture would be too big.
-fn compose(glyphs: &[Placed], pass: u64) -> Option<RunPicture> {
+fn compose(glyphs: &[Placed]) -> Option<RunPicture> {
     let left = glyphs.iter().map(|g| g.left).min()?;
     let top = glyphs.iter().map(|g| g.top).min()?;
     let right = glyphs.iter().map(|g| g.left + i32::from(g.pixmap.width())).max()?;
@@ -114,7 +101,6 @@ fn compose(glyphs: &[Placed], pass: u64) -> Option<RunPicture> {
         left,
         top,
         glyphs: glyphs.len(),
-        used: pass,
     })
 }
 
@@ -157,7 +143,7 @@ mod tests {
                 top: 3,
             },
         ];
-        let run = compose(&glyphs, 0).unwrap();
+        let run = compose(&glyphs).unwrap();
         assert_eq!(
             (run.left, run.top, run.pixmap.width(), run.pixmap.height()),
             (-1, 3, 3, 1)
@@ -181,6 +167,6 @@ mod tests {
                 top: 0,
             },
         ];
-        assert!(compose(&glyphs, 0).is_none());
+        assert!(compose(&glyphs).is_none());
     }
 }

@@ -17,7 +17,7 @@ use crate::{
 
 impl<A: App> Handler<A> {
     pub(super) fn redraw(&mut self) -> Result<(), ShellError> {
-        let drawn = self.draw();
+        let drawn = self.draw().or_else(|error| self.recover(error));
         // On a render thread the frame is shown when its report comes; until then timers keep waiting.
         if !self.gfx.as_ref().is_some_and(|gfx| gfx.link.busy()) {
             self.release_timers();
@@ -28,6 +28,9 @@ impl<A: App> Handler<A> {
 
     /// The frame the window owes, with what building it tells the window; `None` when the window shows it already.
     pub(super) fn next_frame(&mut self) -> Result<Option<Frame>, ShellError> {
+        // The application may have moved the focus away from what is being composed.
+        self.session.ime_finish_left();
+        self.follow_composition();
         let Some(gfx) = &mut self.gfx else {
             return Ok(None);
         };

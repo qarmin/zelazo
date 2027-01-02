@@ -43,6 +43,7 @@ impl HarnessCore {
             return Ok(());
         }
         self.keep_focus_in_modal(None);
+        self.ime_finish_left()?;
         let Some(key) = self.composing_in() else {
             return Err(HarnessError::NoSuchNode(
                 "a focused text field to compose in".to_owned(),
@@ -51,6 +52,7 @@ impl HarnessCore {
         let cursor = cursor
             .filter(|&(start, end)| start <= end && text.is_char_boundary(start) && text.is_char_boundary(end))
             .map_or(text.len()..text.len(), |(start, end)| start..end);
+        self.show_caret(&key);
         self.runtime.ui_mut().composition = Some(Composition {
             key,
             text: text.to_owned(),
@@ -66,7 +68,12 @@ impl HarnessCore {
             return self.ime_preedit("", None);
         }
         self.dirty.add(Reason::Keyboard);
-        self.runtime.ui_mut().composition = None;
+        if let Some(composition) = self.runtime.ui_mut().composition.take()
+            && self.runtime.ui().focus.as_ref() != Some(&composition.key)
+            && self.runtime.node().find(&composition.key).is_some()
+        {
+            return self.type_into(&composition.key, text);
+        }
         self.keep_focus_in_modal(None);
         let Some(key) = self.composing_in() else {
             return Err(HarnessError::NoSuchNode(
@@ -76,23 +83,43 @@ impl HarnessCore {
         self.type_text(key, text)
     }
 
-    /// A press on `target` inside the field being composed in commits the composition first, as browsers do, so the
-    /// press moves the caret in a value that holds the composed text.
-    pub(crate) fn commit_composition_on_press(&mut self, target: Option<&NodeKey>) -> Result<(), HarnessError> {
-        let Some(composition) = &self.runtime.ui().composition else {
+    /// What is being composed becomes part of the text of its field, as browsers and Qt do when the field or the window
+    /// loses the keyboard. Does nothing when nothing is composed.
+    pub fn ime_finish(&mut self) -> Result<(), HarnessError> {
+        let Some(composition) = self.runtime.ui_mut().composition.take() else {
             return Ok(());
         };
-        let inside = target.is_some_and(|target| {
-            self.runtime
-                .node()
-                .find(&composition.key)
-                .is_some_and(|field| field.find(target).is_some())
-        });
-        if !inside || self.composing_in().as_ref() != Some(&composition.key) {
-            return Ok(());
+        self.dirty.add(Reason::Keyboard);
+        let node = self.runtime.node().find(&composition.key);
+        if node.is_some_and(|node| !node.state.disabled) {
+            self.type_into(&composition.key, &composition.text)?;
         }
-        let text = composition.text.clone();
-        self.ime_commit(&text)
+        Ok(())
+    }
+
+    /// Finishes the composition before `key` gets the focus, so that the field it is in hears its text before it hears
+    /// that the focus left it.
+    pub(crate) fn ime_finish_before(&mut self, key: &NodeKey) -> Result<(), HarnessError> {
+        if self
+            .runtime
+            .ui()
+            .composition
+            .as_ref()
+            .is_some_and(|composition| composition.key != *key)
+        {
+            self.ime_finish()?;
+        }
+        Ok(())
+    }
+
+    /// Whether the application took the focus from the field that is composed in.
+    pub fn ime_was_left(&self) -> bool {
+        let ui = self.runtime.ui();
+        (ui.composition.as_ref()).is_some_and(|composition| ui.focus.as_ref() != Some(&composition.key))
+    }
+
+    pub(crate) fn ime_finish_left(&mut self) -> Result<(), HarnessError> {
+        if self.ime_was_left() { self.ime_finish() } else { Ok(()) }
     }
 
     /// Where the caret of the focused text field is in the window, in units of layout: an input method puts its
@@ -166,7 +193,7 @@ impl HarnessCore {
     /// The input method moved the selection of the field (byte offsets of its text without a composition: any
     /// composition is committed first, which leaves the text as the method saw it).
     pub fn ime_select(&mut self, start: usize, end: usize) -> Result<(), HarnessError> {
-        self.end_composition()?;
+        self.ime_finish()?;
         let Some(key) = self.composing_in() else {
             return Ok(());
         };
@@ -181,7 +208,7 @@ impl HarnessCore {
     /// The input method wants the text in `start..end` composed again (a word it edits after a backspace): the text
     /// leaves the field and becomes the composition, so what the method types next replaces it.
     pub fn ime_recompose(&mut self, start: usize, end: usize) -> Result<(), HarnessError> {
-        self.end_composition()?;
+        self.ime_finish()?;
         let Some(key) = self.composing_in() else {
             return Ok(());
         };
@@ -206,19 +233,5 @@ impl HarnessCore {
         });
         self.dirty.add(Reason::Keyboard);
         Ok(())
-    }
-
-    /// The composition, if any, becomes part of the text as it stands.
-    fn end_composition(&mut self) -> Result<(), HarnessError> {
-        let Some(text) = self
-            .runtime
-            .ui()
-            .composition
-            .as_ref()
-            .map(|composition| composition.text.clone())
-        else {
-            return Ok(());
-        };
-        self.ime_commit(&text)
     }
 }

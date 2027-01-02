@@ -29,6 +29,8 @@ film = ["dep:zelazo-film"]
 svg = ["dep:zelazo-svg"]
 # Fluent translations (`zelazo::i18n`).
 i18n = ["dep:zelazo-i18n"]
+# Numbers, dates and sorting by the rules of a language (`zelazo::i18n::Locale`).
+locale = ["i18n", "zelazo-i18n/locale"]
 # The GPU renderers (`zelazo::gpu`); `wgpu` and `glow` turn it on.
 gpu = ["dep:zelazo-gpu"]
 # Mock mode of the application crate: `Scenario` replayed in place of the machine.

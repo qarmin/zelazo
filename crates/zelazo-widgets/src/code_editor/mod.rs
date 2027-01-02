@@ -21,10 +21,12 @@ mod composing;
 mod lines;
 mod long;
 mod metrics;
+mod pointer;
 mod selected;
+mod turning;
 mod wrap;
 
-use columns::{Columns, Frame, is_on_text, place, row_width, shown_whole, text_position};
+use columns::{Columns, Frame, place, row_width};
 use long::LONG_LINE;
 use metrics::Metrics;
 use wrap::{Rows, row_step};
@@ -273,8 +275,15 @@ impl<'a> CodeEditor<'a> {
         } else if let Some(width) = self.width {
             let viewport = (width - 2.0 * BORDER - self.text_left()).max(self.advance());
             let margin = f64::from(MARGIN_COLUMNS * self.advance());
-            let start = (caret_x - margin).max(0.0);
-            self.scroll.x = ensure_visible(self.scroll.x, start, 2.0 * margin, f64::MAX, f64::from(viewport)).round();
+            let end = caret_x + margin;
+            let mut before = self.editor.buffer().line_chars(caret.line).take(caret.column);
+            // With nothing but the indent before the caret (Home), the line shows from its start.
+            let start = if end < f64::from(viewport) && before.all(char::is_whitespace) {
+                0.0
+            } else {
+                (caret_x - margin).max(0.0)
+            };
+            self.scroll.x = ensure_visible(self.scroll.x, start, end - start, f64::MAX, f64::from(viewport)).round();
         }
     }
 
@@ -329,6 +338,7 @@ impl<'a> CodeEditor<'a> {
         if self
             .reveal
             .is_some_and(|request| self.cx.is_new_scroll_request(self.key, request))
+            && !self.editor.is_all_selected()
         {
             self.reveal_offsets(&rows);
         }
@@ -391,23 +401,17 @@ impl<'a> CodeEditor<'a> {
                 .with_scrolled_height(scrolled_height(height, BORDER))
         };
         let on_input = Arc::new(on_input);
-        let (on_key, on_text, on_down, on_drag, on_drop) = (
-            Arc::clone(&on_input),
-            Arc::clone(&on_input),
-            Arc::clone(&on_input),
-            Arc::clone(&on_input),
-            on_input,
-        );
+        let (on_key, on_text) = (Arc::clone(&on_input), Arc::clone(&on_input));
         let frame = Frame {
             scroll: self.scroll,
             left: self.text_left(),
             row_height,
         };
-        let down_map = Arc::new((rows, offsets));
-        let drag_map = Arc::clone(&down_map);
-        let key_map = Arc::clone(&down_map);
+        let key_map = Arc::new((rows, offsets));
+        let map = self.map(frame, Arc::clone(&key_map));
         let (caret, goal) = (self.caret, self.editor.row_goal());
         let line_key = self.line_key();
+        let turning = self.turning_line(&key_map.0);
         let (released, read_only) = (self.editor.is_released(), self.read_only);
         let editor = Element::new(self.key, Role::TextArea)
             .named(self.name.clone())
@@ -432,34 +436,13 @@ impl<'a> CodeEditor<'a> {
                         x,
                     }));
                 }
+                if let Some(input) = turning.as_ref().and_then(|line| line.input(key, modifiers)) {
+                    return Some(on_key(input));
+                }
                 handles_key(key, modifiers).then(|| on_key(EditorInput::Key(key, modifiers)))
             })
-            .on_text(move |text| on_text(EditorInput::Text(text.to_owned())))
-            .on_pointer_down(move |press| {
-                let (map, point) = ((&down_map.0, &*down_map.1), (press.x, press.y));
-                let position = text_position(frame, map, point);
-                on_down(match press.clicks {
-                    _ if press.long_press => EditorInput::LongPress {
-                        position,
-                        on_text: is_on_text(frame, map, point),
-                    },
-                    0 | 1 => EditorInput::Pointer {
-                        position,
-                        extend: press.modifiers.shift,
-                    },
-                    2 => EditorInput::SelectWord(position),
-                    _ => EditorInput::SelectLine(position),
-                })
-            })
-            .on_drag(move |drag| {
-                on_drag(EditorInput::Drag(text_position(
-                    frame,
-                    (&drag_map.0, &drag_map.1),
-                    shown_whole(frame, &drag),
-                )))
-            })
-            .on_drop(move |_| on_drop(EditorInput::DragDone))
-            .drag_scrolls_at_edges();
+            .on_text(move |text| on_text(EditorInput::Text(text.to_owned())));
+        let editor = self.heard(editor, map, &on_input);
         match self.reveal {
             Some(request) => editor.scroll_to_point(request, self.scroll.x, self.scroll.y),
             None => editor,

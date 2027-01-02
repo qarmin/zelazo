@@ -95,6 +95,9 @@ impl Default for ScrollBarLook {
 
 /// How thick a scroll bar is when the theme does not say.
 pub const SCROLL_BAR: f32 = 6.0;
+/// Theme tokens of [`ScrollBarLook`], both optional.
+pub const SCROLL_BAR_THICKNESS: &str = "space.scroll_bar";
+pub const SCROLL_BAR_MARGIN: &str = "space.scroll_bar_margin";
 /// How short a thumb can get.
 const MIN_THUMB: f32 = 24.0;
 

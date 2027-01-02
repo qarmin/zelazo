@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use zelazo_ir::{Dimension, LayoutStyle, Node, NodeKey, Size, TreeChanges};
+use zelazo_ir::{Dimension, LayoutStyle, Node, NodeKey, NodeMark, Size, TreeChanges};
 use zelazo_layout::{EstimateMeasure, Layout, LayoutMemory, layout_window_remembering, layout_window_scrolled};
 
 use crate::*;
@@ -215,7 +215,7 @@ fn a_node_that_starts_or_stops_overhanging_changes_what_the_boxes_around_it_repo
     };
     let tree = |overhangs: bool| {
         let mut badge = Node::container("badge").layout(fixed(40.0, 16.0));
-        badge.overhangs = overhangs;
+        badge.marks.set(NodeMark::Overhangs, overhangs);
         let icon = Node::container("icon").layout(fixed(24.0, 24.0)).child(badge);
         Node::container("root").child(Node::container("row").layout(fixed(30.0, 24.0)).child(icon))
     };

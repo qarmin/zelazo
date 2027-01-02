@@ -52,7 +52,7 @@ fn clipboard_effects_survive_batch_and_map() {
             Effect::ReadPrimarySelection(answer) => format!("primary {}", answer(None)),
             Effect::After { delay_ms, msg, name } => format!("{msg} after {delay_ms} {name:?}"),
             Effect::Timer(name, control) => format!("{control:?} {name}"),
-            Effect::SetTheme(theme) => theme.pick(None).name.clone(),
+            Effect::SetTheme(theme) => theme.pick(None, false).name.clone(),
             Effect::Typed(typed) => format!("{typed:?}"),
             Effect::WindowPicture(_) => "picture".to_owned(),
             Effect::SetTitle(title) => format!("title {title}"),

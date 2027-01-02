@@ -5,11 +5,12 @@ use zelazo_theme::{Color, Scheme, TextScale, Theme, ThemeChoice};
 
 use super::{App, Runtime};
 
-/// What the system said about dark mode, motion and text size, and the pair of themes to pick from while the
+/// What the system said about dark mode, contrast, motion and text size, and the pair of themes to pick from while the
 /// application follows it.
 #[derive(Default)]
 pub(super) struct SystemTheme {
     scheme: Option<Scheme>,
+    high_contrast: bool,
     following: Option<Box<ThemeChoice>>,
     accented: bool,
     reduced_motion: bool,
@@ -26,7 +27,7 @@ impl<A: App> Runtime<A> {
 
     /// A fixed theme, or a pair the system's dark mode setting picks from now on (see [`Runtime::set_system_scheme`]).
     pub fn set_theme_choice(&mut self, choice: ThemeChoice) {
-        let theme = choice.pick(self.system.scheme).clone();
+        let theme = choice.pick(self.system.scheme, self.system.high_contrast).clone();
         self.system.accented = choice.follows_accent();
         self.system.following = choice.follows_scheme().then(|| Box::new(choice));
         self.apply_theme(theme);
@@ -39,14 +40,35 @@ impl<A: App> Runtime<A> {
             return;
         }
         self.system.scheme = scheme;
-        if let Some(theme) = self
-            .system
-            .following
-            .as_deref()
-            .map(|choice| choice.pick(scheme).clone())
-        {
+        self.follow_system();
+    }
+
+    /// The system shows high contrast, as the window hears it (or a test says): a runtime that follows the system
+    /// switches to its theme for that, if it has one ([`ThemeChoice::with_high_contrast`]).
+    pub fn set_high_contrast(&mut self, on: bool) {
+        if self.system.high_contrast == on {
+            return;
+        }
+        self.system.high_contrast = on;
+        self.follow_system();
+    }
+
+    pub fn high_contrast(&self) -> bool {
+        self.system.high_contrast
+    }
+
+    fn follow_system(&mut self) {
+        let (scheme, high_contrast) = (self.system.scheme, self.system.high_contrast);
+        let following = self.system.following.as_deref();
+        if let Some(theme) = following.map(|choice| choice.pick(scheme, high_contrast).clone()) {
             self.apply_theme(theme);
         }
+    }
+
+    /// The accent would take the contrast away.
+    fn shows_high_contrast(&self) -> bool {
+        let following = self.system.following.as_deref();
+        self.system.high_contrast && following.is_some_and(|choice| choice.high_contrast().is_some())
     }
 
     /// The system's accent color (or a test says so), as [`crate::ViewCx::system_accent`] reads it; the view is built again
@@ -113,7 +135,8 @@ impl<A: App> Runtime<A> {
     }
 
     fn apply_theme(&mut self, theme: Theme) {
-        let accent = self.system.accented.then(|| self.cx.system_accent()).flatten();
+        let takes_accent = self.system.accented && !self.shows_high_contrast();
+        let accent = takes_accent.then(|| self.cx.system_accent()).flatten();
         let adjusted = self.system.reduced_motion || self.system.text_scale != TextScale::ONE || self.system.accented;
         self.system.given = adjusted.then(|| Box::new(theme.clone()));
         let theme = match accent {

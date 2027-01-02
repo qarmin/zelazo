@@ -4,6 +4,7 @@ use zelazo_behavior::{MultiSelection, SelectStep, TypeAhead, starts_with};
 use crate::{
     cell_selection::{Cell, CellArea, CellSelection, CellSpan, CellStep, EditEnd},
     held_band::BandHold,
+    row_drop::RowGrab,
     selection_band::Band,
     table_column::{MIN_COLUMN_WIDTH, TableColumn},
     table_input::{SortOrder, TableInput, TableMenu, TableOutcome, TableSpot},
@@ -27,6 +28,7 @@ pub struct TableState {
     /// The order before the header held now moved its column.
     order_before: Option<Vec<usize>>,
     band: BandHold,
+    pub(crate) grab: RowGrab<usize>,
 }
 
 impl TableState {
@@ -41,6 +43,7 @@ impl TableState {
             order,
             order_before: None,
             band: BandHold::default(),
+            grab: RowGrab::default(),
             columns,
             sort: None,
             selected: None,
@@ -124,9 +127,10 @@ impl TableState {
         self.band.band()
     }
 
-    fn choose(&mut self, step: SelectStep) {
+    pub(crate) fn choose(&mut self, step: SelectStep) {
         self.chosen.apply(step);
         self.selected = self.chosen.cursor();
+        self.grab.take(self.selected);
         if !matches!(step, SelectStep::All { .. } | SelectStep::Nothing) {
             self.reveal += 1;
         }
@@ -137,6 +141,7 @@ impl TableState {
     /// the one of the cursor stays, and it goes on being edited.
     pub fn rows_moved(&mut self, place: impl Fn(usize) -> Option<usize>) {
         self.cells.moved(&place);
+        self.grab.moved(&place);
         self.chosen.moved(place);
         self.band.forget();
         let of_cells = self.cells.cursor().map(|cell| cell.row);
@@ -148,6 +153,7 @@ impl TableState {
     pub fn deselect(&mut self) {
         self.chosen = MultiSelection::default();
         self.band.forget();
+        self.grab.take(None);
         self.cells.clear();
         self.selected = None;
     }
@@ -219,7 +225,10 @@ impl TableState {
                 }
                 TableOutcome::Menu(self.menu_of_cells(menu))
             }
-            TableInput::Toggle(_) => TableOutcome::Changed,
+            TableInput::Toggle(_) | TableInput::CloseHeld(_) => {
+                self.grab.toggled();
+                TableOutcome::Changed
+            }
             TableInput::DropBand => {
                 self.band.give_up(&mut self.chosen);
                 self.selected = self.chosen.cursor();
@@ -245,6 +254,7 @@ impl TableState {
                 TableOutcome::Edits { cell, typed }
             }
             TableInput::EndEdit(end) => self.end_edit(end),
+            TableInput::Carry(step) => self.carry(step),
             TableInput::Ask(ask) => TableOutcome::Asked(ask),
             TableInput::Sort(column) => self.sort(column),
             TableInput::MoveColumn { column, to } => {

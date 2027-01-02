@@ -27,6 +27,8 @@ pub enum KeyDto {
     Insert,
     PrintScreen,
     ContextMenu,
+    /// Alt pressed and let go alone.
+    Alt,
     F(u8),
     Char(char),
 }

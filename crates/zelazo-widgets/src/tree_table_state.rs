@@ -1,4 +1,5 @@
 use crate::{
+    row_drop::RowDrop,
     table_input::{SortOrder, TableInput, TableMenu, TableOutcome, TableSpot},
     table_state::TableState,
     tree_state::{TreeInput, TreeOutcome, TreeRow, TreeState},
@@ -24,6 +25,8 @@ pub enum TreeTableOutcome {
     Activated(String),
     /// Show the menu of what it is on.
     Menu(TableMenu),
+    /// As [`TableOutcome::Dropped`].
+    Dropped(RowDrop),
 }
 
 impl TreeTableState {
@@ -40,6 +43,8 @@ impl TreeTableState {
             TableInput::Select { row, .. } => TreeInput::Select(row),
             TableInput::Choose(step) => TreeInput::Choose(step),
             TableInput::Toggle(row) => TreeInput::Toggle(row),
+            TableInput::CloseHeld(row) => TreeInput::CloseHeld(row),
+            TableInput::Carry(step) => TreeInput::Carry(step),
             TableInput::Activate(row) => TreeInput::Activate(row),
             TableInput::Letter { letter, at_ms } => TreeInput::Letter { letter, at_ms },
             TableInput::Menu(menu) => {
@@ -58,6 +63,7 @@ impl TreeTableState {
         match self.tree.apply(in_tree, rows) {
             // A table asks for its menu itself.
             TreeOutcome::Changed | TreeOutcome::Menu(_) => TreeTableOutcome::Changed,
+            TreeOutcome::Dropped(drop) => TreeTableOutcome::Dropped(drop),
             TreeOutcome::Activated(id) => TreeTableOutcome::Activated(id),
         }
     }

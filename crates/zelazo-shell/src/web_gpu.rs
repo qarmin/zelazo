@@ -9,10 +9,10 @@ use zelazo_gpu::{Attempt, Gpu, GpuError, window_plan};
 use zelazo_video::RenderDevice;
 
 use crate::{
-    gfx::{Gfx, Soft, describe_attempt},
-    options::{Renderer, ShellError},
+    fallback::Drawer,
+    gfx::{Drawn, Gfx, Soft, describe_attempt},
     painter::Painter,
-    render::Link,
+    render::{Guarded, Link},
     wgpu_painter::{BuiltGpu, GpuPainter, instance},
     window::ShellEvent,
 };
@@ -23,16 +23,17 @@ pub(crate) type Slot = Rc<RefCell<Option<(Result<BuiltGpu, GpuError>, Vec<Attemp
 impl Gfx {
     /// A window whose painter is on its way. It is taken to be a GPU one, so frames are built as display lists
     /// meanwhile; `Handler::painter_made` corrects that when the surface turns out to need the CPU frame.
-    pub(crate) fn wgpu_or_glow(
-        display: OwnedDisplayHandle,
-        window: Arc<Window>,
-        _renderer: Renderer,
+    pub(crate) fn by_wgpu(
+        display: &OwnedDisplayHandle,
+        window: &Arc<Window>,
         soft: Soft,
-    ) -> Result<Self, ShellError> {
+        _software: bool,
+    ) -> Result<Self, Vec<Attempt>> {
         let Soft { text, proxy, .. } = soft;
         let slot = Slot::default();
         let task = {
-            let (slot, window, proxy) = (Rc::clone(&slot), Arc::clone(&window), proxy.clone());
+            let (slot, window, proxy) = (Rc::clone(&slot), Arc::clone(window), proxy.clone());
+            let display = display.clone();
             async move {
                 let (found, attempts) = Gpu::for_window_async(
                     &window_plan(),
@@ -56,21 +57,18 @@ impl Gfx {
             }
         };
         wasm_bindgen_futures::spawn_local(task);
-        let actual = window.inner_size();
-        Ok(Self {
-            window,
-            link: Link::Inline(Box::new(Painter::Pending)),
-            size: (actual.width, actual.height),
+        let drawn = Drawn {
+            drawer: Drawer::Wgpu,
             on_gpu: true,
             attempts: Vec::new(),
             drawing: "the GPU, the display list drawn by wgpu: the browser is still making the device",
             backend: "waiting for the browser's graphics device".to_owned(),
             device: RenderDevice::default(),
-            ready: true,
-            made: None,
-            drawn_media: None,
-            web_made: Some(slot),
-        })
+        };
+        let link = Link::Inline(Box::new(Guarded::new(Painter::Pending, proxy.painter)));
+        let mut gfx = Self::of(display.clone(), Arc::clone(window), link, proxy, drawn);
+        gfx.web_made = Some(slot);
+        Ok(gfx)
     }
 
     /// Puts the painter the task made in place of the pending one. A failure is the window's.
@@ -91,7 +89,10 @@ impl Gfx {
                     painter.resize(self.size.0, self.size.1);
                     size = self.size;
                 }
-                self.link = Link::Inline(Box::new(Painter::Gpu(Box::new(painter))));
+                self.link = Link::Inline(Box::new(Guarded::new(
+                    Painter::Gpu(Box::new(painter)),
+                    self.reporter.painter,
+                )));
                 self.size = size;
                 self.on_gpu = on_gpu;
                 self.attempts = attempts;

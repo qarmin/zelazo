@@ -1,6 +1,6 @@
 use zelazo_app::{AnyMsg, ClipboardData, EventData, Key, Modifiers};
 use zelazo_behavior::TextField;
-use zelazo_ir::EventKind;
+use zelazo_ir::{EventKind, NodeKey};
 
 use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome, primary::is_secret, undo::EditKind};
 
@@ -36,21 +36,12 @@ impl HarnessCore {
             return Ok(KeyOutcome::Ignored);
         };
         if action == ClipboardKey::Paste {
-            let Some(text) = self.runtime.platform().clipboard_text().filter(|text| !text.is_empty()) else {
-                return Ok(KeyOutcome::Ignored);
+            let takes_text = text_field || self.runtime.handles(&focus, EventKind::Text);
+            let reading = takes_text.then(|| self.runtime.platform().read_clipboard_text());
+            return match reading.and_then(|reading| self.read_soon(reading, &focus)) {
+                Some(text) => self.paste(&focus, text),
+                None => Ok(KeyOutcome::Ignored),
             };
-            if self.runtime.handles(&focus, EventKind::Text) {
-                return Ok(KeyOutcome::Message(self.dispatch(&focus, &EventData::Text(text))?));
-            }
-            if !text_field {
-                return Ok(KeyOutcome::Ignored);
-            }
-            let changed = self.edit_text(&focus, EditKind::Other, |field| field.insert(&text))?;
-            return Ok(if changed {
-                KeyOutcome::Edited
-            } else {
-                KeyOutcome::Ignored
-            });
         }
         let secret = self.runtime.node().find(&focus).is_some_and(is_secret);
         if !text_field || secret {
@@ -62,6 +53,10 @@ impl HarnessCore {
             selected = field.selected_text().to_owned();
             cut && field.has_selection() && TextField::delete(field)
         })?;
+        if !changed {
+            // Only read: the page stays where the user looks.
+            self.memory.caret_watch = None;
+        }
         if selected.is_empty() {
             return Ok(KeyOutcome::Ignored);
         }
@@ -70,6 +65,20 @@ impl HarnessCore {
             KeyOutcome::Edited
         } else {
             KeyOutcome::Copied
+        })
+    }
+
+    /// Types `text` into the field `key`, or gives it to the node that takes text itself.
+    pub(crate) fn paste(&mut self, key: &NodeKey, text: String) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+        if self.runtime.handles(key, EventKind::Text) {
+            self.show_caret(key);
+            return Ok(KeyOutcome::Message(self.dispatch(key, &EventData::Text(text))?));
+        }
+        let changed = self.edit_text(key, EditKind::Other, |field| field.insert(&text))?;
+        Ok(if changed {
+            KeyOutcome::Edited
+        } else {
+            KeyOutcome::Ignored
         })
     }
 

@@ -25,6 +25,9 @@ impl HarnessCore {
     /// The pointer moved to `(x, y)` over the node it hovered already.
     pub fn pointer_moved_within(&mut self, x: f32, y: f32) -> Result<(), HarnessError> {
         let point = Point { x, y };
+        if self.middle_scroll_to(point) {
+            return Ok(());
+        }
         if self.pointer.replace(point) == Some(point) {
             return Ok(());
         }

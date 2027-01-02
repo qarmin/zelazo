@@ -2,7 +2,7 @@
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_test::Harness;
-use zelazo_widgets::{button, column, label};
+use zelazo_widgets::{button, column, label, link, virtual_list};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
@@ -162,4 +162,62 @@ fn tab_goes_on_from_what_was_pressed_and_cannot_take_the_focus() {
     assert_eq!(h.runtime().ui().focus, None);
     h.press_key(Key::Tab, Modifiers::NONE).unwrap();
     assert_eq!(h.runtime().ui().focus.as_ref().unwrap().as_str(), "remove-2");
+}
+
+struct Long;
+
+impl App for Long {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<()> {
+        let list = virtual_list(cx, "list", "List", 1000, 20.0)
+            .height(200.0)
+            .build(|index| link(&format!("open-{index}"), format!("Open {index}"), ()));
+        column(
+            cx,
+            "page",
+            Space::Md,
+            [
+                button(cx, "before", "Before").on_press(()),
+                list,
+                button(cx, "after", "After").on_press(()),
+            ],
+        )
+    }
+}
+
+fn scrolled(h: &Harness<Long>) -> f64 {
+    let scroll = &h.runtime().ui().scroll;
+    scroll.get(&"list".into()).map_or(0.0, |at| at.y)
+}
+
+#[test]
+fn a_focused_row_scrolled_far_away_does_not_pull_the_list_back() {
+    let mut h = Harness::new(Long).size(300, 320);
+    h.focus("open-5").unwrap();
+    h.frame().unwrap();
+    h.scroll("list", 0.0, 4000.0).unwrap();
+    h.frame().unwrap();
+    assert_eq!(scrolled(&h), 4000.0);
+    h.scroll("list", 0.0, -4000.0).unwrap();
+    h.frame().unwrap();
+    assert_eq!(scrolled(&h), 0.0);
+    h.scroll("list", 0.0, 4000.0).unwrap();
+    h.press_key(Key::Tab, Modifiers::NONE).unwrap();
+    h.frame().unwrap();
+    let focus = h.runtime().ui().focus.as_ref().map(ToString::to_string);
+    let row = focus.as_deref().and_then(|key| key.strip_prefix("open-"));
+    let row: usize = row
+        .unwrap_or_else(|| panic!("a row of the list, not {focus:?}"))
+        .parse()
+        .unwrap();
+    assert!(
+        (195..=211).contains(&row),
+        "Tab goes on among the rows in sight, not at {row}"
+    );
+    assert!((scrolled(&h) - 4000.0).abs() <= 60.0, "{}", scrolled(&h));
 }

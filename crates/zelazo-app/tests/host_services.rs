@@ -12,6 +12,7 @@ enum Msg {
     Done,
     AskToSave,
     Open(&'static str),
+    DropPictures,
 }
 
 #[derive(Default)]
@@ -20,6 +21,7 @@ struct Probe {
     closed: u32,
     placed: Option<WindowPlacement>,
     unsaved: bool,
+    pictures: u32,
 }
 
 impl App for Probe {
@@ -32,6 +34,10 @@ impl App for Probe {
                 Task::none()
             }
             Msg::Zoom(factor) => Task::set_zoom(factor),
+            Msg::DropPictures => {
+                self.pictures = 0;
+                Task::none()
+            }
             Msg::Open(url) => Task::open_url(url),
             Msg::AskToSave => {
                 self.unsaved = false;
@@ -56,6 +62,10 @@ impl App for Probe {
 
     fn close_requested(&self) -> Option<Msg> {
         self.unsaved.then_some(Msg::AskToSave)
+    }
+
+    fn memory_low(&self) -> Option<Msg> {
+        (self.pictures > 0).then_some(Msg::DropPictures)
     }
 }
 
@@ -187,4 +197,15 @@ fn an_application_with_something_unsaved_hears_the_wish_to_close_and_stays_open(
     assert_eq!(runtime.app().closed, 0);
     assert!(runtime.take_quit(), "the message settled it and quit");
     assert!(runtime.ask_to_close(), "nothing is left to ask about");
+}
+
+#[test]
+fn an_application_told_that_memory_is_short_drops_what_it_can_make_again() {
+    let mut runtime = Runtime::with_inline_executor(Probe {
+        pictures: 3,
+        ..Probe::default()
+    });
+    assert!(runtime.memory_low());
+    assert_eq!(runtime.app().pictures, 0);
+    assert!(!runtime.memory_low(), "nothing left to drop, nothing to tell");
 }

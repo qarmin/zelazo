@@ -34,6 +34,7 @@ impl GpuPainter {
         text: SharedText,
     ) -> Result<BuiltGpu, GpuError> {
         let actual = window.inner_size();
+        gpu.fits((actual.width, actual.height))?;
         let mut config = surface
             .get_default_config(&gpu.adapter, actual.width.max(1), actual.height.max(1))
             .ok_or_else(|| GpuError::Surface("the adapter cannot present to this window".to_owned()))?;
@@ -125,7 +126,8 @@ impl GpuPainter {
             return;
         }
         (self.config.width, self.config.height) = (width, height);
-        if let Some(surface) = &self.surface {
+        // A window too large for the device is the next frame's failure.
+        if let (Some(surface), Ok(())) = (&self.surface, self.gpu.fits((width, height))) {
             surface.configure(&self.gpu.device, &self.config);
         }
     }
@@ -149,9 +151,26 @@ impl GpuPainter {
         Ok(())
     }
 
+    /// A frame during which the device was lost or reported an error is a failure, whatever became of it.
+    pub fn show(&mut self, frame: Frame) -> Result<Report, GpuError> {
+        self.gpu.fits((self.config.width, self.config.height))?;
+        let report = self.paint(frame);
+        match self.gpu.take_fault() {
+            Some(fault) => Err(fault),
+            None => report,
+        }
+    }
+
+    /// The device goes as it does when a driver resets it.
+    pub fn lose_device(&self) {
+        self.gpu.device.destroy();
+        // A device that destroys itself tells so in the next poll, one that is lost at once.
+        drop(self.gpu.device.poll(wgpu::PollType::Poll));
+    }
+
     /// Brings the frame texture up to date and presents it. The texture is updated also when the surface turns
     /// out not to be ready, so no damage is lost.
-    pub fn show(&mut self, frame: Frame) -> Result<Report, GpuError> {
+    fn paint(&mut self, frame: Frame) -> Result<Report, GpuError> {
         let Frame {
             size,
             content,
@@ -228,11 +247,12 @@ impl GpuPainter {
                 return Ok(Report::lost(pixels, true));
             }
             // Nothing to draw on right now (hidden window, busy compositor); the next event tries again.
-            wgpu::CurrentSurfaceTexture::Timeout
-            | wgpu::CurrentSurfaceTexture::Occluded
-            | wgpu::CurrentSurfaceTexture::Validation => {
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
                 submit(&mut self.timer, queue, encoder, timing);
                 return Ok(Report::lost(pixels, false));
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                return Err(GpuError::Surface("it gives no frame to draw on".to_owned()));
             }
         };
         let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());

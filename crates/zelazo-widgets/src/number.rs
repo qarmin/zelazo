@@ -17,6 +17,8 @@ const FINE_DRAG: f64 = 10.0;
 const DRAG_THRESHOLD: f32 = 4.0;
 /// How many steps Page Up and Page Down take.
 const PAGE_STEPS: i32 = 10;
+/// What Rust writes before the decimals.
+const POINT: char = '.';
 /// The typographic minus sign, which text copied from a document has instead of the hyphen.
 const MINUS_SIGN: char = '\u{2212}';
 
@@ -26,6 +28,7 @@ pub struct NumberSpec {
     range: RangeInclusive<f64>,
     step: f64,
     decimals: usize,
+    mark: char,
     speed: Option<f64>,
     prefix: String,
     suffix: String,
@@ -38,6 +41,7 @@ impl NumberSpec {
             range,
             step: 1.0,
             decimals: 0,
+            mark: POINT,
             speed: None,
             prefix: String::new(),
             suffix: String::new(),
@@ -59,6 +63,14 @@ impl NumberSpec {
     #[must_use]
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals.min(MAX_DECIMALS);
+        self
+    }
+
+    /// What stands before the decimals where the number is shown and typed: a comma in most of Europe
+    /// (`zelazo_i18n::Locale::decimal_mark`), a point otherwise.
+    #[must_use]
+    pub fn decimal_mark(mut self, mark: char) -> Self {
+        self.mark = mark;
         self
     }
 
@@ -93,9 +105,14 @@ impl NumberSpec {
     /// The digits of `value` alone, as they are typed.
     pub fn digits(&self, value: f64) -> String {
         let text = format!("{value:.*}", self.decimals);
-        match text.strip_prefix('-') {
-            Some(rest) if rest.chars().all(|c| matches!(c, '0' | '.')) => rest.to_owned(),
+        let text = match text.strip_prefix('-') {
+            Some(rest) if rest.chars().all(|c| matches!(c, '0' | POINT)) => rest.to_owned(),
             _ => text,
+        };
+        if self.mark == POINT {
+            text
+        } else {
+            text.replace(POINT, self.mark.encode_utf8(&mut [0; 4]))
         }
     }
 
@@ -105,12 +122,12 @@ impl NumberSpec {
     }
 
     /// The number `text` says, inside the range and rounded to the decimals; `None` when it is not a number. The
-    /// prefix and the suffix may be there, and a comma is a decimal point.
+    /// prefix and the suffix may be there, and a comma and a point are both taken before the decimals.
     pub fn read(&self, text: &str) -> Option<f64> {
         let text = text.trim();
         let text = text.strip_prefix(self.prefix.trim()).unwrap_or(text);
         let text = text.strip_suffix(self.suffix.trim()).unwrap_or(text).trim();
-        let plain = text.replace(MINUS_SIGN, "-").replace(',', ".");
+        let plain = text.replace(MINUS_SIGN, "-").replace([',', self.mark], ".");
         let value: f64 = plain.parse().ok()?;
         value.is_finite().then(|| self.fit(value))
     }

@@ -268,7 +268,11 @@ impl<Label: AsRef<str>> Dropdown<'_, Label> {
         let around = 2.0 * (LIST_PADDING + self.cx.space(Space::Md)) + SCROLL_BAR_ROOM;
         // Rounded up, or a fraction of a pixel would cut the longest one.
         let wanted = (options.chain(titles).fold(0.0, f32::max) + around).ceil();
-        wanted.min(MOST_WIDTH).max(self.width)
+        let window = Some(self.cx.window_size().0).filter(|width| *width > 0.0);
+        let most = self.cx.beside_text(MOST_WIDTH);
+        wanted
+            .min(window.map_or(most, |window| window.min(most)))
+            .max(self.width)
     }
 }
 

@@ -35,6 +35,8 @@ pub trait Driven {
     fn release_held(&mut self, cancelled: bool) -> bool;
     fn forget_release(&mut self);
     fn platform(&mut self) -> &mut dyn Platform;
+    /// Wakes the window from any thread, as `Inbox::wake`.
+    fn waker(&self) -> crate::Waker;
     fn focus(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
     fn focus_by_pointer(&mut self, key: &NodeKey) -> Result<(), DispatchError>;
     fn blur(&mut self);
@@ -86,12 +88,14 @@ pub trait Driven {
     fn set_system_scheme(&mut self, scheme: Option<Scheme>);
     fn set_system_accent(&mut self, accent: Option<Color>);
     fn reduced_motion(&self) -> bool;
+    fn set_high_contrast(&mut self, on: bool);
     fn set_reduced_motion(&mut self, reduced: bool);
     fn set_text_scale(&mut self, scale: TextScale);
     fn text_scale(&self) -> TextScale;
     fn set_longer_texts(&mut self, longer: bool);
     fn set_direction(&mut self, direction: WritingDirection);
     fn direction(&self) -> WritingDirection;
+    fn language(&self) -> Option<String>;
     fn take_typed(&mut self) -> Option<Typed>;
     fn take_tree_changes(&mut self) -> TreeChanges;
     fn settle(&mut self, timeout: Duration) -> usize;
@@ -160,6 +164,11 @@ impl<A: App> Driven for Runtime<A> {
 
     fn platform(&mut self) -> &mut dyn Platform {
         Self::platform(self)
+    }
+
+    fn waker(&self) -> crate::Waker {
+        let inbox = self.inbox().clone();
+        std::sync::Arc::new(move || inbox.wake())
     }
 
     fn focus(&mut self, key: &NodeKey) -> Result<(), DispatchError> {
@@ -366,6 +375,10 @@ impl<A: App> Driven for Runtime<A> {
         Self::reduced_motion(self)
     }
 
+    fn set_high_contrast(&mut self, on: bool) {
+        Self::set_high_contrast(self, on);
+    }
+
     fn set_reduced_motion(&mut self, reduced: bool) {
         Self::set_reduced_motion(self, reduced);
     }
@@ -388,6 +401,10 @@ impl<A: App> Driven for Runtime<A> {
 
     fn direction(&self) -> WritingDirection {
         Self::direction(self)
+    }
+
+    fn language(&self) -> Option<String> {
+        self.app().language()
     }
 
     fn take_typed(&mut self) -> Option<Typed> {

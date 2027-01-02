@@ -1,8 +1,13 @@
 //! The Data page: a large tree beside a large table.
 
+use std::collections::BTreeSet;
+
 use zelazo_app::{ClipboardData, Element, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, NodeKey, Size};
-use zelazo_widgets::{button, checkbox, column, flatten_tree, row_wrap, table, tree_view};
+use zelazo_widgets::{
+    BadgeKind, RowDrop, TreeInput, TreeOutcome, badge, button, checkbox, column, drag_picture, flatten_tree, row_wrap,
+    table, tree_view,
+};
 
 use crate::{Gallery, Msg, fit};
 
@@ -18,6 +23,7 @@ const FILES_PER_FOLDER: usize = 100;
 pub(crate) const OPEN_FOLDER: &str = "folder 0001";
 /// Rows of the table of the Data page.
 const TABLE_ROWS: usize = 100_000;
+const TREE: &str = "folders";
 
 pub(crate) fn folders() -> Vec<Folder> {
     (1..=TOP_FOLDERS)
@@ -54,6 +60,51 @@ impl Gallery {
             |folder| folder.id.rsplit('/').next().unwrap_or_default().to_owned(),
             &self.tree.expanded,
         );
+    }
+
+    pub(crate) fn change_tree(&mut self, input: TreeInput) {
+        if let TreeOutcome::Dropped(drop) = self.tree.apply(input, &self.tree_rows) {
+            self.move_files(&drop);
+        }
+        self.flatten();
+    }
+
+    fn move_files(&mut self, drop: &RowDrop) {
+        let Some(into) = drop.row.and_then(|row| self.tree_rows.get(row)) else {
+            return;
+        };
+        let carried: BTreeSet<&str> = self.tree.carried().into_iter().collect();
+        let mut files = Vec::new();
+        for folder in &mut self.folders {
+            files.extend(
+                folder
+                    .children
+                    .extract_if(.., |file| carried.contains(file.id.as_str())),
+            );
+        }
+        if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == into.id) {
+            folder.children.extend(files);
+        }
+    }
+
+    /// Files only: a folder does not go into another one.
+    fn carries_files(&self) -> bool {
+        let is_folder = |id: &&str| self.folders.iter().any(|folder| folder.id == **id);
+        let carried = self.tree.carried();
+        !carried.is_empty() && !carried.iter().any(is_folder)
+    }
+
+    /// How many files go along, beside the pointer.
+    pub(crate) fn carried_files(&self, cx: &ViewCx) -> Option<Element<Msg>> {
+        drag_picture(cx, "carried-files", |carried| {
+            let files = self.tree.carried();
+            let name = match files.as_slice() {
+                [one] => one.rsplit('/').next().unwrap_or_default().to_owned(),
+                files => format!("{} files", files.len()),
+            };
+            (carried.from.as_str() == TREE && self.carries_files())
+                .then(|| badge(cx, "carried-files-name", name, BadgeKind::Info))
+        })
     }
 
     /// The selected planet under the titles of the columns: cells for a spreadsheet, tabs for anything else.
@@ -97,10 +148,19 @@ impl Gallery {
                     .on_press(Msg::CopyPlanet),
             ],
         );
-        let tree = tree_view(cx, "folders", "Folders", &self.tree_rows)
+        let tree = tree_view(cx, TREE, "Folders", &self.tree_rows)
             .height(260.0)
             .selected(self.tree.selected_row(&self.tree_rows))
             .selects_many(&self.tree.chosen)
+            .reveal_selected(self.tree.reveal)
+            .sticky_parents(true)
+            .carries_rows()
+            .takes_on_rows(|row, from| {
+                let folder = row
+                    .and_then(|row| self.tree_rows.get(row))
+                    .is_some_and(|row| row.depth == 0);
+                folder && from.as_str() == TREE && self.carries_files()
+            })
             .build(Msg::Tree);
         vec![
             Element::container("data")

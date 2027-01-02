@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use zelazo_app::{Element, Handler, Key, Modifiers, Space, ViewCx};
+use zelazo_app::{Element, Handler, Key, KeyChord, Modifiers, Os, Space, ViewCx};
 use zelazo_behavior::ensure_visible;
 use zelazo_ir::{
     Align, CheckState, Dimension, Edges, EventKind, FlexDirection, ImageSource, Justify, Layer, LayoutStyle, NodeKey,
@@ -105,10 +105,15 @@ impl MenuItem {
         self
     }
 
-    /// The keys shown at the right end of the item, such as `Ctrl+S`; listening for them is the application's.
+    /// The keys shown at the right end of the item, such as `Ctrl+S` (on a Mac it reads `Cmd+S`, see
+    /// `KeyChord::label`); listening for them is the application's.
     #[must_use]
     pub fn shortcut(mut self, keys: impl Into<String>) -> Self {
-        self.shortcut = Some(keys.into());
+        let keys = keys.into();
+        self.shortcut = Some(match keys.parse::<KeyChord>() {
+            Ok(chord) if Os::current() == Os::MacOs => chord.label(),
+            _ => keys,
+        });
         self
     }
 }

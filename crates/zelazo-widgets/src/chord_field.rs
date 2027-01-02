@@ -70,6 +70,7 @@ impl ChordState {
             Key::Escape if modifiers == Modifiers::NONE => self.recording = false,
             Key::Backspace | Key::Delete if modifiers == Modifiers::NONE => *self = Self::default(),
             _ if types(key, modifiers) => {}
+            Key::Alt => {}
             _ => *self = Self::new(Some(KeyChord::new(key, modifiers))),
         }
     }
@@ -137,7 +138,7 @@ pub fn chord_field_labeled<Msg: Clone + Send + Sync + 'static>(
     let field = Element::new(key, Role::Button)
         .named(name.into())
         .state(State {
-            value: Some(Value::Text(state.chord.map_or_default(|chord| chord.to_string()))),
+            value: Some(Value::Text(state.chord.map_or_default(KeyChord::label))),
             ..State::default()
         })
         .layout(LayoutStyle {
@@ -146,7 +147,7 @@ pub fn chord_field_labeled<Msg: Clone + Send + Sync + 'static>(
             padding: Edges::symmetric(0.0, cx.space(Space::Sm)),
             gap: cx.space(Space::Sm),
             min_size: Size {
-                width: Dimension::Px(MIN_WIDTH),
+                width: Dimension::Px(cx.beside_text(MIN_WIDTH)),
                 height: Dimension::Px(cx.line_box(HEIGHT)),
             },
             shrink: 0.0,

@@ -79,6 +79,7 @@ impl HarnessCore {
             let timer = self.runtime.next_timer_ms();
             let moving = self.next_flight_ms().into_iter().chain(self.next_edge_ms());
             let frame = moving
+                .chain(self.next_middle_scroll_ms())
                 .chain(self.next_crossing_ms())
                 .chain(self.next_drag_rest_ms())
                 .chain(self.next_press_rest_ms())
@@ -95,6 +96,7 @@ impl HarnessCore {
             if frame == Some(due) {
                 drop(self.fly());
                 drop(self.scroll_at_edge());
+                drop(self.scroll_by_middle());
                 drop(self.end_crossing());
                 drop(self.end_drag_rest());
                 drop(self.end_press_rest());
@@ -113,6 +115,7 @@ impl HarnessCore {
         self.runtime.clock().set(target);
         drop(self.fly());
         drop(self.scroll_at_edge());
+        drop(self.scroll_by_middle());
         drop(self.end_crossing());
         drop(self.end_drag_rest());
         drop(self.end_press_rest());
@@ -154,6 +157,8 @@ impl HarnessCore {
         let took_messages = self.runtime.updates() > updates;
         self.apply_started_hold();
         self.typed_after_messages();
+        // A field that is gone takes no text.
+        drop(self.paste_late());
         let reason = if took_messages { Reason::Message } else { Reason::View };
         self.dirty.add_if(applied > 0, reason);
         applied

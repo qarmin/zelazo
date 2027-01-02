@@ -3,7 +3,7 @@
 use zelazo_app::{App, Element, Key, Modifiers, PointerPress, Task, ViewCx};
 use zelazo_ir::{FlexDirection, LayoutStyle};
 use zelazo_test::{Harness, KeyOutcome};
-use zelazo_widgets::{button, context_menu, select_list};
+use zelazo_widgets::{ListMenu, button, context_menu, select_list};
 
 const FILES: [&str; 4] = ["one.txt", "two.txt", "three.txt", "four.txt"];
 
@@ -93,4 +93,53 @@ fn the_menu_key_on_a_button_opens_the_menu_under_it_and_does_nothing_where_there
     let outcome = h.press_key(Key::ContextMenu, Modifiers::NONE).unwrap();
     assert!(matches!(outcome, KeyOutcome::Ignored));
     assert!(h.app().menu.is_none());
+}
+
+#[derive(Default)]
+struct Rows {
+    selected: Option<usize>,
+    asked: Option<ListMenu>,
+}
+
+#[derive(Clone, Debug)]
+enum RowMsg {
+    Select(usize),
+    Menu(ListMenu),
+}
+
+impl App for Rows {
+    type Msg = RowMsg;
+
+    fn update(&mut self, msg: RowMsg) -> Task<RowMsg> {
+        match msg {
+            RowMsg::Select(row) => self.selected = Some(row),
+            RowMsg::Menu(menu) => {
+                self.selected = menu.item.or(self.selected);
+                self.asked = Some(menu);
+            }
+        }
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<RowMsg> {
+        Element::container("root").layout(column()).child(
+            select_list(cx, "files", "Files", FILES, self.selected).on_select_or_menu(RowMsg::Select, RowMsg::Menu),
+        )
+    }
+}
+
+#[test]
+fn a_select_list_tells_the_row_its_menu_was_asked_for() {
+    let mut h = Harness::new(Rows::default()).size(400, 400);
+    let row = h.rect("files-2").unwrap();
+    h.context_click((row.x + 30.0, row.y + 10.0)).unwrap();
+    let asked = h.app().asked.unwrap();
+    assert_eq!((asked.item, asked.x, asked.y), (Some(2), row.x + 30.0, row.y + 10.0));
+    assert_eq!(h.app().selected, Some(2));
+    h.focus("files-2").unwrap();
+    h.press_key(Key::Down, Modifiers::NONE).unwrap();
+    assert_eq!(h.app().selected, Some(3));
+    h.press_key(Key::ContextMenu, Modifiers::NONE).unwrap();
+    assert_eq!(h.app().asked.unwrap().item, Some(3));
+    h.assert_clean();
 }

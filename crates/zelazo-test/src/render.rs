@@ -97,6 +97,7 @@ impl HarnessCore {
             .into_iter()
             .chain(self.next_flight_ms())
             .chain(self.next_edge_ms())
+            .chain(self.next_middle_scroll_ms())
             .chain(self.next_crossing_ms())
             .chain(self.next_drag_rest_ms())
             .chain(self.next_press_rest_ms())
@@ -119,9 +120,11 @@ impl HarnessCore {
 
     pub(crate) fn render_frame(&mut self) -> Result<(), HarnessError> {
         self.follow_runtime();
+        self.follow_language();
         self.sync_pictures();
         static REMEMBER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         self.runtime.sync_view();
+        self.follow_loaded_fonts();
         self.updates_pending.then(self.runtime.take_update_costs());
         let views_before = self.runtime.view_us();
         let mut stages = Stages {
@@ -232,6 +235,16 @@ impl HarnessCore {
                 Reveal::Done(moves) => self.memory.revealed = moves,
                 Reveal::Wait => {}
             }
+            let to_caret = (self.caret_sight_step(&layout)).filter(|_| revealed.len() < REVEAL_ROUNDS);
+            if let Some((key, offset)) = to_caret {
+                drop((layout, laid.sources));
+                self.ground(&key);
+                self.runtime.ui_mut().scroll.insert(key.clone(), offset);
+                self.rebuild_if_read([&key]);
+                revealed.push((key, offset));
+                continue;
+            }
+            self.memory.caret_watch = None;
             let steps = asked_steps(root, &layout, self.runtime.ui());
             if !steps.is_empty() {
                 drop((layout, laid.sources));
@@ -396,6 +409,7 @@ impl HarnessCore {
         let dropped = self.memory.dropped_list.take();
         let drawn = (self.rendered.as_ref().map(|rendered| &*rendered.list)).or(dropped.as_deref());
         self.animation.1 = (self.animation.0).apply_in(&mut scene.list, &scene.motions, now, placed, &unseen, drawn);
+        self.draw_middle_scroll(&mut scene.list, &layout);
         let background = theme.color.get("background").copied().unwrap_or(Color::rgb(0, 0, 0));
         let previous = self.rendered.take();
         self.memory.spare_list = previous.as_ref().map(|previous| Arc::clone(&previous.list));

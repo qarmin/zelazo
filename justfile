@@ -139,6 +139,11 @@ test-window-windows:
 test-mutter:
     tools/timed.sh test-mutter tools/test_window_mutter.sh
 
+# the buttons of winit's title bar on a private headless GNOME mutter, pressed by a pointer of the compositor: only a press and a release on close close the window
+[group('test')]
+test-title-bar:
+    tools/timed.sh test-title-bar tools/test_title_bar_mutter.sh
+
 # the gallery in a Wayland window on a headless weston (no monitor): every renderer presents, matches the reference, resizes, closes
 [group('test')]
 test-weston:

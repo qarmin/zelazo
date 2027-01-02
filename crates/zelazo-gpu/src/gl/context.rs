@@ -6,7 +6,7 @@ use std::{num::NonZeroU32, path::Path, thread::ThreadId};
 use glow::HasContext;
 use glutin::{
     config::{Api, ConfigSurfaceTypes, ConfigTemplateBuilder},
-    context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentGlContext, Version},
+    context::{ContextApi, NotCurrentGlContext, PossiblyCurrentGlContext, Version},
     display::GlDisplay,
     surface::{GlSurface, SurfaceAttributesBuilder, WindowSurface},
 };
@@ -20,6 +20,8 @@ mod egl;
 #[cfg(windows)]
 mod wgl;
 
+mod reset;
+
 #[cfg(not(windows))]
 mod headless;
 #[cfg(windows)]
@@ -28,12 +30,15 @@ mod headless;
 
 #[cfg(not(windows))]
 use self::egl as platform;
-use self::platform::{Config, Display, GpuOf, NotCurrentContext, PossiblyCurrentContext, Surface};
 #[cfg(windows)]
 use self::wgl as platform;
 pub use self::{
     headless::GlHeadless,
     platform::{PLATFORM_API, warm_up},
+};
+use self::{
+    platform::{Config, Display, GpuOf, NotCurrentContext, PossiblyCurrentContext, Surface},
+    reset::{ResetStatus, create_context},
 };
 
 /// What the platform is asked for to get a context of `level`.
@@ -102,6 +107,15 @@ enum Binding {
     Lost,
 }
 
+/// What a context for a window is made of.
+struct Parts {
+    gl: glow::Context,
+    context: PossiblyCurrentContext,
+    surface: Surface<WindowSurface>,
+    device: GpuOf,
+    reset: Option<ResetStatus>,
+}
+
 /// An OpenGL context that presents to a window. It is made current on the thread that creates it; `park` releases
 /// it there, and the next `make_current` binds it to the thread that calls, which is how it moves to a render thread.
 pub struct GlWindow<W> {
@@ -112,6 +126,8 @@ pub struct GlWindow<W> {
     size: (u32, u32),
     description: String,
     device: GpuOf,
+    /// `None` when the context cannot tell that the GPU was reset.
+    reset: Option<ResetStatus>,
     // Dropped last: the surface is made of it.
     window: W,
 }
@@ -124,10 +140,17 @@ unsafe impl<W: Send> Send for GlWindow<W> {}
 impl<W: HasWindowHandle + HasDisplayHandle> GlWindow<W> {
     /// A context of `level` for `window`, whose surface is `size` pixels.
     pub fn new(window: W, size: (u32, u32), level: GlLevel) -> Result<Self, GpuError> {
-        let (gl, context, surface, device) = Self::parts(&window, size, level).map_err(GpuError::Gl)?;
+        let Parts {
+            gl,
+            context,
+            surface,
+            device,
+            reset,
+        } = Self::parts(&window, size, level).map_err(GpuError::Gl)?;
         Ok(Self {
             description: describe(&gl),
             device,
+            reset,
             gl,
             level,
             binding: Binding::Current(context, std::thread::current().id()),
@@ -137,11 +160,7 @@ impl<W: HasWindowHandle + HasDisplayHandle> GlWindow<W> {
         })
     }
 
-    fn parts(
-        window: &W,
-        size: (u32, u32),
-        level: GlLevel,
-    ) -> Result<(glow::Context, PossiblyCurrentContext, Surface<WindowSurface>, GpuOf), String> {
+    fn parts(window: &W, size: (u32, u32), level: GlLevel) -> Result<Parts, String> {
         let (api, context_api) = api(level);
         let raw_display = window.display_handle().map_err(text)?.as_raw();
         let raw_window = window.window_handle().map_err(text)?.as_raw();
@@ -149,11 +168,8 @@ impl<W: HasWindowHandle + HasDisplayHandle> GlWindow<W> {
         // made here.
         let display = unsafe { platform::open(raw_display, raw_window) }?;
         let config = config(&display, api, ConfigSurfaceTypes::WINDOW, Some(raw_window))?;
-        let attributes = ContextAttributesBuilder::new()
-            .with_context_api(context_api)
-            .build(Some(raw_window));
         // SAFETY: as above, the window outlives the context.
-        let context = unsafe { display.create_context(&config, &attributes) }.map_err(text)?;
+        let context = unsafe { create_context(&display, &config, context_api, Some(raw_window)) }?;
         // A back buffer to draw into, never the single buffer that Vivante's EGL leaves unattached.
         let attributes = SurfaceAttributesBuilder::<WindowSurface>::new()
             .with_single_buffer(false)
@@ -163,8 +179,13 @@ impl<W: HasWindowHandle + HasDisplayHandle> GlWindow<W> {
         let context = context.make_current(&surface).map_err(text)?;
         platform::pace(&surface, &context);
         let gl = functions(&display, level);
-        let device = GpuOf::of(&display, &gl);
-        Ok((gl, context, surface, device))
+        Ok(Parts {
+            device: GpuOf::of(&display, &gl),
+            reset: ResetStatus::of(&display, level, &gl),
+            gl,
+            context,
+            surface,
+        })
     }
 }
 
@@ -241,6 +262,18 @@ impl<W> GlWindow<W> {
     /// Version, renderer and vendor, for logs and `stats`.
     pub fn describe(&self) -> &str {
         &self.description
+    }
+
+    /// Whether `check_reset` can tell that the GPU was reset.
+    pub const fn tells_resets(&self) -> bool {
+        self.reset.is_some()
+    }
+
+    /// An error when the GPU was reset since the context was made: what it drew is gone and it draws no more. The
+    /// context must be current on this thread.
+    pub fn check_reset(&self) -> Result<(), GpuError> {
+        self.current()?;
+        self.reset.map_or(Ok(()), ResetStatus::check)
     }
 
     /// What imports a decoder's DMA-BUF frames into this context; `None` where the platform or the driver cannot.

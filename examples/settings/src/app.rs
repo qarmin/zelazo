@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use zelazo_app::{App, Element, Key, Space, Task, ViewCx};
 use zelazo_ir::{Dimension, Edges, FlexDirection, LayoutStyle, Overflow, RevealFocus, Size, Style, tokens::color};
 use zelazo_widgets::{
-    ElementExt, button, caption, card, checkbox, column, dialog, error_text, heading, muted, progress_bar, row,
+    Date, ElementExt, button, caption, card, checkbox, column, dialog, error_text, heading, muted, progress_bar, row,
     select_list, separator, spacer, switch, text_input,
 };
 
@@ -35,6 +35,12 @@ pub enum Msg {
     /// One of `tr::LOCALES`; an unknown one shows Polish.
     Locale(String),
 }
+
+const RELEASED: Date = Date {
+    year: 2027,
+    month: 1,
+    day: 2,
+};
 
 pub const THEMES: [&str; 2] = ["Ciemny", "Jasny"];
 
@@ -111,6 +117,10 @@ impl Settings {
 
 impl App for Settings {
     type Msg = Msg;
+
+    fn language(&self) -> Option<String> {
+        (self.locale != zelazo_i18n::PSEUDO).then(|| self.locale.clone())
+    }
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
@@ -351,6 +361,14 @@ impl Settings {
                 caption(
                     "about-version",
                     tr::text_with(&self.locale, ids::ABOUT_VERSION, &[("version", "0.1.0".into())]),
+                ),
+                caption(
+                    "about-released",
+                    tr::text_with(
+                        &self.locale,
+                        ids::ABOUT_RELEASED,
+                        &[("date", tr::date(&self.locale, RELEASED).into())],
+                    ),
                 ),
                 muted("about-license", self.tr(ids::ABOUT_LICENSE)),
             ],

@@ -25,6 +25,8 @@ pub struct HeldRows {
     measure: Option<f32>,
     /// Where every row starts and, last, where the last one ends, of a list that measures its rows as they come in sight.
     tops: Option<Arc<[f64]>>,
+    /// What the rows were in order by.
+    arranged: u64,
 }
 
 /// What a build says of a list: its rows, and how far it scrolled the list to hold the ones in view.
@@ -44,6 +46,7 @@ impl HeldRows {
             built,
             measure: None,
             tops: None,
+            arranged: 0,
         }
     }
 
@@ -86,6 +89,18 @@ impl HeldRows {
     pub fn measured_by(mut self, measure: f32) -> Self {
         self.measure = Some(measure);
         self
+    }
+
+    /// What the rows are in order by, as any number: a list that sorts them otherwise now does not follow the first one in
+    /// view to its new place.
+    #[must_use]
+    pub fn arranged_by(mut self, order: u64) -> Self {
+        self.arranged = order;
+        self
+    }
+
+    pub fn arranged(&self) -> u64 {
+        self.arranged
     }
 
     pub fn measure(&self) -> Option<f32> {

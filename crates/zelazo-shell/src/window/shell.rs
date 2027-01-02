@@ -14,7 +14,7 @@ use super::soft_text;
 use super::{Handler, ShellEvent, findings, idle_trim, pacing, placement, visibility};
 use crate::{
     control,
-    options::{Renderer, ShellError, WindowOptions},
+    options::{CaretBlink, Renderer, ShellError, WindowOptions},
     platform::platform_for,
     session::Session,
     wall::WallClock,
@@ -109,6 +109,11 @@ impl Shell {
         let mut session = Session::new(server);
         let proxy = self.event_loop.create_proxy();
         crate::preferences::watch(move |preference| drop(proxy.send_event(ShellEvent::Preference(preference))));
+        #[cfg(windows)]
+        crate::preferences::read_now(|preference| session.prefer(preference));
+        if let Some(on) = crate::preferences::forced_high_contrast() {
+            session.harness_mut().set_high_contrast(on);
+        }
         if let Some(reduced) = crate::preferences::forced_reduced_motion() {
             session.harness_mut().set_reduced_motion(reduced);
         }
@@ -140,6 +145,8 @@ impl Shell {
             let bundled_only = options.bundled_fonts_only || system_fonts.as_deref() == Ok("0");
             let at_start = options.system_fonts_at_start || system_fonts.as_deref() == Ok("1");
             if !bundled_only && at_start {
+                // Before the scan, or another language makes it once more.
+                session.harness_mut().follow_language();
                 let text = session.harness().text_engine().with_system_fonts();
                 session.harness_mut().set_text_engine(text);
                 session.counters.system_fonts = true;
@@ -156,11 +163,13 @@ impl Shell {
             .harness_mut()
             .runtime_mut()
             .set_platform(platform_for(&options, control.as_ref()));
-        let blink = options.caret_blink().half_period_ms();
-        if let Some(half_period_ms) = blink {
-            session.set_caret_blink_ms(half_period_ms);
+        let blink = options.caret_blink();
+        session.caret_follows_system = blink == CaretBlink::System;
+        match blink.half_period_ms() {
+            Some(half_period_ms) => session.set_caret_blink_ms(half_period_ms),
+            None => session.set_caret_steady(true),
         }
-        session.set_caret_blink(blink.is_some());
+        session.harness_mut().set_middle_scrolls(options.middle_scrolls());
         session.set_trace_input(options.trace_input || std::env::var_os("ZELAZO_TRACE_INPUT").is_some());
         session.set_debug_overlay(options.debug_overlay || std::env::var_os("ZELAZO_DEBUG_OVERLAY").is_some());
         if options.still || std::env::var("ZELAZO_STILL").as_deref() == Ok("1") {
@@ -180,8 +189,11 @@ impl Shell {
         let stand_still = slow_watch
             .is_on()
             .then(|| crate::stand_still::StandStill::watch(monitor, super::watch::say));
+        let keyboard = crate::keyboard::Keyboard::of_this_system();
+        session.harness_mut().set_apple_keys(keyboard.is_apple());
         let mut handler = Handler {
             session,
+            keyboard,
             options,
             proxy: self.event_loop.create_proxy(),
             waiting: VecDeque::new(),
@@ -189,13 +201,16 @@ impl Shell {
             spare: None,
             last_shown: None,
             own_decorations: false,
+            frame_pointer: crate::frame_pointer::FramePointer::default(),
             fullscreen: false,
             asked: None,
             warned: None,
             report: None,
             ime: None,
+            ime_composing: false,
             pacing,
             visibility: visibility::Visibility::default(),
+            awake: crate::awake::Awake::default(),
             #[cfg(windows)]
             taskbar: crate::taskbar::Taskbar::default(),
             tray_seen: None,

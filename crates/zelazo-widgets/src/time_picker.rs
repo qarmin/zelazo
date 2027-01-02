@@ -1,6 +1,7 @@
-use std::{fmt, sync::Arc};
+use std::sync::Arc;
 
 use zelazo_app::{Element, Space, ViewCx};
+use zelazo_behavior::Time;
 use zelazo_ir::{
     Align, Display, Edges, FlexDirection, Grid, LayoutStyle, NodeKey, Role, State, Track,
     tokens::{color, radius},
@@ -19,25 +20,6 @@ const MINUTE_COLUMNS: [usize; 4] = [6, 4, 3, 2];
 const DEFAULT_MINUTE_STEP: u8 = 5;
 const MINUTES: u8 = 60;
 const CELL_WIDTH: f32 = 44.0;
-
-/// A time of day in 24-hour form.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Time {
-    pub hour: u8,
-    pub minute: u8,
-}
-
-impl Time {
-    pub fn new(hour: u8, minute: u8) -> Option<Self> {
-        (hour < HOURS && minute < MINUTES).then_some(Self { hour, minute })
-    }
-}
-
-impl fmt::Display for Time {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:02}:{:02}", self.hour, self.minute)
-    }
-}
 
 /// What the user did to a time picker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

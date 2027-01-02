@@ -46,6 +46,7 @@ pane! {
     wheel_hold: Option<crate::wheel::WheelHold>,
     flight: Option<crate::pan::Flight>,
     edge_scroll: Option<crate::edge_scroll::EdgeScroll>,
+    middle_scroll: Option<crate::middle_scroll::MiddleScroll>,
     crossing: Option<crate::crossing::Crossing>,
     press_chain: Vec<NodeKey>,
     carry: Option<crate::carry::Carry>,
@@ -80,6 +81,15 @@ impl Pane {
         self.dirty.add(Reason::Settings);
     }
 
+    /// The fonts behind `text` are others: the next frame is painted from scratch.
+    pub(crate) fn take_fonts(&mut self, text: &zelazo_text::SharedText) {
+        self.renderer = self.renderer.renewed(text.clone());
+        if let Some(rendered) = self.rendered.take() {
+            self.memory.dropped_list = Some(rendered.list);
+        }
+        self.dirty.add(Reason::Settings);
+    }
+
     pub(crate) fn watch(&mut self, videos: &zelazo_video::Videos) {
         self.viewer = Some(videos.viewer());
     }
@@ -103,6 +113,7 @@ impl Pane {
             wheel_hold: None,
             flight: None,
             edge_scroll: None,
+            middle_scroll: None,
             crossing: None,
             press_chain: Vec::new(),
             carry: None,

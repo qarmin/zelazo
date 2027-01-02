@@ -1,11 +1,14 @@
 //! Text areas: the caret moves by the lines the text is wrapped into, as the area paints them.
+use std::ops::Range;
+
 use zelazo_app::{AnyMsg, Key, Modifiers};
-use zelazo_behavior::{byte_to_char, char_to_byte};
-use zelazo_ir::{Node, NodeKey, Role, Value, WritingDirection};
-use zelazo_layout::Point;
+use zelazo_behavior::{TextField, TurningText, byte_to_char, char_to_byte};
+use zelazo_ir::{Node, NodeKey, Role, TextAlign, Value, WritingDirection};
+use zelazo_layout::{Layout, Point, Rect};
+use zelazo_text::{TextEngine, base_direction};
 use zelazo_theme::Typography;
 
-use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome, pointer};
+use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome, pointer, undo::EditKind};
 
 /// Where a key takes the caret of a text area.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,12 +40,20 @@ pub(crate) struct Wrapped {
     /// Of every line, from the top of the text.
     tops: Vec<f32>,
     line_height: f32,
+    typography: Typography,
+    wrap: (f32, TextAlign),
     left: f32,
     top: f32,
     direction: WritingDirection,
 }
 
 impl Wrapped {
+    /// `None` for a text without right-to-left letters.
+    pub(crate) fn turning(&self) -> Option<TurningText> {
+        let base = base_direction(&self.value, self.direction);
+        TurningText::new(&self.value, self.places.iter().copied(), base)
+    }
+
     /// The place on `line` nearest to `x`, as a char index.
     fn nearest_on(&self, line: u32, x: f32) -> Option<usize> {
         self.places
@@ -62,6 +73,13 @@ impl Wrapped {
         u32::try_from(above.saturating_sub(1)).map_or(0, |line| line.min(self.last_line()))
     }
 
+    pub(crate) fn caret_rect(&self, caret: usize) -> Rect {
+        let place = self.places.get(byte_to_char(&self.value, caret)).or(self.places.last());
+        let (x, line) = place.copied().unwrap_or((0.0, 0));
+        let top = self.tops.get(line as usize).copied().unwrap_or(0.0);
+        Rect::new(self.left + x, self.top + top, 0.0, self.line_height)
+    }
+
     /// Whether a window point lies past the end of the text of its line.
     pub(crate) fn is_beyond(&self, point: Point) -> bool {
         let line = self.line_at(point);
@@ -71,6 +89,20 @@ impl Wrapped {
             WritingDirection::Ltr => x > on_line.fold(f32::NEG_INFINITY, f32::max),
             WritingDirection::Rtl => x < on_line.fold(f32::INFINITY, f32::min),
         }
+    }
+
+    /// Whether one of these `chars` is under a window point.
+    pub(crate) fn covers(&self, engine: &mut TextEngine, chars: &Range<usize>, point: Point) -> bool {
+        let line = self.line_at(point);
+        let (x, y) = (point.x - self.left, point.y - self.top);
+        let line_top = self.tops.get(line as usize).copied().unwrap_or(0.0);
+        if !(line_top..line_top + self.line_height).contains(&y) {
+            return false;
+        }
+        engine
+            .selected_spans(&self.value, &self.typography, chars, Some(self.wrap), self.direction)
+            .iter()
+            .any(|span| span.line == line && (span.left..span.right).contains(&x))
     }
 
     /// The byte of the value nearest to a window point.
@@ -105,41 +137,45 @@ impl HarnessCore {
 
     /// The wrapped lines of the text area `key`; `None` for any other node.
     pub(crate) fn wrapped(&mut self, key: &NodeKey) -> Result<Option<Wrapped>, HarnessError> {
-        let Some(field) = self.runtime.node().find(key) else {
+        let wraps = |node: &Node| matches!(node.role, Role::TextArea | Role::SelectableText);
+        if !self.runtime.node().find(key).is_some_and(wraps) {
             return Ok(None);
-        };
+        }
+        self.ensure_frame()?;
+        Ok(self.hit_layout().and_then(|layout| self.wrapped_in(layout, key)))
+    }
+
+    /// [`Self::wrapped`] as `layout` has it.
+    pub(crate) fn wrapped_in(&self, layout: &Layout, key: &NodeKey) -> Option<Wrapped> {
+        let field = self.runtime.node().find(key)?;
         let (Role::TextArea | Role::SelectableText, Some(Value::Text(value))) = (field.role, field.state.value.clone())
         else {
-            return Ok(None);
+            return None;
         };
-        let Some((text_key, ..)) = pointer::first_text(field) else {
-            return Ok(None);
-        };
+        let (text_key, ..) = pointer::first_text(field)?;
         let placement = field.find(&text_key).and_then(|text| text.style.effects.text);
         let align = placement.unwrap_or_default().align;
         let direction = direction_of(self.runtime.node(), &text_key);
-        let Some(typography) = self.typography_of_text(&text_key) else {
-            return Ok(None);
-        };
-        let placed = self.layout()?.get(&text_key);
-        let Some((rect, width)) = placed.map(|placed| (placed.rect, placed.exact_width)) else {
-            return Ok(None);
-        };
+        let typography = self.typography_of_text(&text_key)?;
+        let placed = layout.get(&text_key)?;
+        let (rect, width) = (placed.rect, placed.exact_width);
         let (places, tops) = self.text.with(|engine| {
             let places = engine.wrapped_carets(&value, &typography, width, align, direction);
             let tops = engine.line_tops(&value, &typography, (width, align, direction));
             (places, tops)
         });
         let places = places.iter().map(|place| (place.x, place.line)).collect();
-        Ok(Some(Wrapped {
+        Some(Wrapped {
             value,
             places,
             tops,
             line_height: typography.line_height,
+            typography,
+            wrap: (width, align),
             left: rect.x,
             top: rect.y,
             direction,
-        }))
+        })
     }
 
     /// `point` moved onto a line of a scrolled text area that is in view whole: the caret a drag leads there never makes
@@ -240,8 +276,49 @@ impl HarnessCore {
         }
         let anchor = if extend { anchor } else { caret };
         self.runtime.ui_mut().set_caret(&focus, caret, anchor);
+        self.show_caret(&focus);
         self.dirty.add(Reason::Keyboard);
         Ok(KeyOutcome::CaretMoved)
+    }
+
+    /// Deletes the selection of the focused text field, or from the caret to the start or the `end` of its line: the
+    /// one a text area shows, all of a field of one line.
+    pub(crate) fn delete_to_edge(&mut self, end: bool) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
+        let Some((focus, true)) = self.focused() else {
+            return Ok(KeyOutcome::Ignored);
+        };
+        let editable = self
+            .runtime
+            .node()
+            .find(&focus)
+            .is_some_and(|node| node.role != Role::SelectableText && !node.state.read_only);
+        if !editable {
+            return Ok(KeyOutcome::Ignored);
+        }
+        let cursor = self.runtime.ui().text.get(&focus).copied();
+        if cursor.is_none_or(|cursor| cursor.caret == cursor.anchor) {
+            let step = if end { AreaStep::LineEnd } else { AreaStep::LineStart };
+            if self.focused_role() == Some(Role::TextArea) {
+                self.move_in_area(step, true)?;
+            } else {
+                self.edit_text(&focus, EditKind::Other, |field| {
+                    if end {
+                        field.move_end(true);
+                    } else {
+                        field.move_home(true);
+                    }
+                    false
+                })?;
+            }
+        }
+        let changed = self.edit_text(&focus, EditKind::Other, |field| {
+            field.has_selection() && TextField::delete(field)
+        })?;
+        Ok(if changed {
+            KeyOutcome::Edited
+        } else {
+            KeyOutcome::CaretMoved
+        })
     }
 
     /// The whole lines the box of a text area has room for, less one that stays in sight.

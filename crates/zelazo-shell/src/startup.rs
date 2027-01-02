@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// Environment variables that steer winit, wgpu, the GL and Vulkan drivers, and zelazo itself.
-const STEERING: [&str; 32] = [
+const STEERING: [&str; 36] = [
     "WAYLAND_DISPLAY",
     "DISPLAY",
     "XDG_SESSION_TYPE",
@@ -33,10 +33,14 @@ const STEERING: [&str; 32] = [
     "ZELAZO_GL_API",
     "ZELAZO_GPU_SOFTWARE",
     "ZELAZO_GL_PROGRAM_CACHE",
+    "ZELAZO_GL_ROBUST",
+    "ZELAZO_HIGH_CONTRAST",
     "ZELAZO_RENDER_THREAD",
+    crate::fallback::FAIL_VARIABLE,
     "ZELAZO_PARTIAL_PRESENT",
     "ZELAZO_SYSTEM_FONTS",
     "ZELAZO_CARET_BLINK",
+    "ZELAZO_MIDDLE_SCROLL",
     "ZELAZO_CLOCK",
     "ZELAZO_DEBUG_OVERLAY",
     "ZELAZO_CHECK_MEMORY",

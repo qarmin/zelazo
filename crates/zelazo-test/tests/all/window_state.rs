@@ -48,6 +48,7 @@ const FIRST: WindowState = WindowState {
     focused: true,
     maximized: false,
     fullscreen: false,
+    hidden: false,
     own_decorations: false,
 };
 
@@ -97,6 +98,18 @@ fn the_focus_is_told_without_a_frame_and_only_when_it_changes() {
         ..FIRST
     };
     assert_eq!(h.app().windows, [FIRST, lost]);
+}
+
+#[test]
+fn a_hidden_window_is_told_without_a_frame_and_again_when_it_is_seen() {
+    let mut h = shown();
+    h.set_occluded(false);
+    h.set_occluded(true);
+    h.set_occluded(true);
+    let hidden = WindowState { hidden: true, ..FIRST };
+    assert_eq!(h.app().windows, [FIRST, hidden]);
+    h.set_occluded(false);
+    assert_eq!(h.app().windows, [FIRST, hidden, FIRST]);
 }
 
 #[test]

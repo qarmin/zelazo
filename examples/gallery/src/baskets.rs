@@ -19,8 +19,8 @@ const HEIGHT: f32 = 92.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BasketMsg {
-    /// Something is over this basket, or over none.
-    Over(Option<usize>),
+    /// A basket takes what is over it: `ViewCx::carried_over` says so to the view, so there is nothing to keep.
+    Over,
     /// The fruit goes into the basket.
     Into { fruit: usize, basket: usize },
 }
@@ -29,7 +29,6 @@ pub enum BasketMsg {
 pub struct Baskets {
     /// The basket each fruit is in.
     pub places: [usize; FRUIT.len()],
-    pub over: Option<usize>,
 }
 
 fn fruit_key(fruit: usize) -> NodeKey {
@@ -44,13 +43,13 @@ fn told(basket: usize, drag: &DragOver) -> Option<Msg> {
     let msg = match drag {
         DragOver::Over(offered) => {
             fruit_of(&offered.from)?;
-            BasketMsg::Over(Some(basket))
+            BasketMsg::Over
         }
         DragOver::Dropped(offered) => BasketMsg::Into {
             fruit: fruit_of(&offered.from)?,
             basket,
         },
-        DragOver::Left => BasketMsg::Over(None),
+        DragOver::Left => return None,
     };
     Some(Msg::Mark(MarkMsg::Baskets(msg)))
 }
@@ -58,9 +57,8 @@ fn told(basket: usize, drag: &DragOver) -> Option<Msg> {
 impl Baskets {
     pub(crate) fn update(&mut self, msg: BasketMsg) {
         match msg {
-            BasketMsg::Over(basket) => self.over = basket,
+            BasketMsg::Over => {}
             BasketMsg::Into { fruit, basket } => {
-                self.over = None;
                 if let Some(place) = self.places.get_mut(fruit) {
                     *place = basket;
                 }
@@ -81,7 +79,7 @@ impl Baskets {
                         .keeps_focus()
                 });
             let key = NodeKey::indexed("basket", basket);
-            let border = if self.over == Some(basket) {
+            let border = if cx.carried_over(key.as_str()).is_some() {
                 color::ACCENT
             } else {
                 color::BORDER

@@ -1,6 +1,8 @@
 //! SVG pictures as images of the size they are shown at: an icon is drawn from its file at every size a view asks
 //! for, never stretched from a bitmap. Rendering is imagia's SVG codec (system fonts only for `text`).
 
+mod drawn;
+
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -12,6 +14,8 @@ use std::{
 use imagia::{SvgFit, SvgTree};
 use zelazo_ir::ImageSource;
 use zelazo_scene::{Assets, Rgba8Image};
+
+use crate::drawn::Drawn;
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SvgError {
@@ -289,7 +293,7 @@ pub struct SvgFiles(Arc<Shared>);
 #[derive(Default)]
 struct Shared {
     files: RwLock<HashMap<String, Arc<File>>>,
-    drawn: Mutex<HashMap<String, Option<Arc<Rgba8Image>>>>,
+    drawn: Mutex<Drawn>,
 }
 
 enum File {
@@ -375,7 +379,7 @@ impl SvgFiles {
 
     fn drawn(&self, source: &str) -> Option<Option<Arc<Rgba8Image>>> {
         if let Some(found) = self.0.drawn.lock().unwrap_or_else(PoisonError::into_inner).get(source) {
-            return Some(found.clone());
+            return Some(found);
         }
         let wanted: SvgSource = source.parse().ok()?;
         let file = self.file(&wanted.name)?;

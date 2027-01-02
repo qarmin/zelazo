@@ -13,8 +13,10 @@ mod key;
 mod key_part;
 mod layout;
 mod layout_repr;
+mod marks;
 mod media;
 mod names;
+mod nine_slice;
 mod node;
 mod pan;
 mod placement;
@@ -47,7 +49,9 @@ pub use layout::{
     Track,
 };
 pub use layout_repr::{Grid, GridSlot};
+pub use marks::{NodeMark, NodeMarks};
 pub use names::UnknownName;
+pub use nine_slice::{NineSlice, Piece};
 pub use node::{Capitalize, InputMode, Node, Primitive, TextContent};
 pub use pan::{Pan, PanAxis, PanValue, REVEAL_ROOM, RevealFocus};
 pub use placement::{Anchor, AnchorAlign, AnchorSide, Placement};

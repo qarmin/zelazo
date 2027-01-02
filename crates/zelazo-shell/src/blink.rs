@@ -6,7 +6,8 @@ use zelazo_ir::Cursor;
 
 use crate::session::Session;
 
-/// How long the caret stays on, and then off, unless `WindowOptions::caret_blink` says otherwise: the Windows default.
+/// How long the caret stays on, and then off, unless the system or `WindowOptions::caret_blink` says otherwise: the
+/// Windows default.
 pub const BLINK_MS: u64 = 530;
 
 #[derive(Clone, Copy, Debug)]
@@ -32,11 +33,18 @@ impl<A: App> Session<A> {
     /// A caret that never blinks: what a test comparing the screen with a screenshot needs.
     pub fn set_caret_blink(&mut self, enabled: bool) {
         self.blink.enabled = enabled;
+        self.caret_steady &= !enabled;
         self.restart_blink();
     }
 
     pub fn caret_blink(&self) -> bool {
-        self.blink.enabled
+        self.blink.enabled && !self.caret_steady
+    }
+
+    /// The caret of no window blinks, or those of all do where `set_caret_blink` did not turn it off.
+    pub(crate) fn set_caret_steady(&mut self, steady: bool) {
+        self.caret_steady = steady;
+        self.restart_blink();
     }
 
     /// How long the caret stays on, and then off; at least a millisecond.
@@ -48,6 +56,7 @@ impl<A: App> Session<A> {
     /// Carets blink only in the window that has the keyboard.
     pub fn set_window_focused(&mut self, focused: bool) {
         self.blink.window_focused = focused;
+        self.focus_moved(focused);
         self.harness_mut().set_window_focused(focused);
         self.restart_blink();
     }
@@ -62,7 +71,7 @@ impl<A: App> Session<A> {
     /// Flips the caret when its time has come. Returns the time of the next flip, or `None` when nothing blinks
     /// (no caret on screen, the window without the keyboard) and the window may sleep until the next event.
     pub fn blink(&mut self) -> Option<u64> {
-        let blinking = self.blink.enabled && self.blink.window_focused && self.harness().has_caret();
+        let blinking = self.caret_blink() && self.blink.window_focused && self.harness().has_caret();
         if !blinking {
             if !self.blink.visible {
                 self.restart_blink();
@@ -82,6 +91,7 @@ impl<A: App> Session<A> {
     pub fn cursor(&self) -> Cursor {
         match self.pointer {
             Some(_) if self.picking() => Cursor::Crosshair,
+            Some(_) if self.hidden_by_typing => Cursor::Hidden,
             Some((x, y)) => self.harness().cursor_at(x, y),
             None => Cursor::Arrow,
         }

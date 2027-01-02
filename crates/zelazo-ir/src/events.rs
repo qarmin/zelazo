@@ -85,10 +85,13 @@ pub enum EventKind {
     PressInside,
     /// A node that carries has been over this one for a while: what is closed opens.
     DragRest,
+    /// The node is opened or closed, whichever it is not now, by an assistive technology or a script and not by the
+    /// pointer or a key.
+    Expand,
 }
 
 impl EventKind {
-    const ALL: [Self; 39] = [
+    const ALL: [Self; 40] = [
         Self::Press,
         Self::DoublePress,
         Self::ContextMenu,
@@ -128,6 +131,7 @@ impl EventKind {
         Self::DragCancel,
         Self::PressInside,
         Self::DragRest,
+        Self::Expand,
     ];
 
     /// Changes how another event of the node comes about, and is never sent itself.
@@ -170,7 +174,7 @@ impl EventKinds {
     /// Whether the node itself answers the pointer or the focus: it listens for anything but shortcuts, which are
     /// heard wherever the pointer and the focus are, key releases, which follow a press it got another way, files
     /// dropped on it, which come from another application, what is dragged over it from another node, pinches, which take
-    /// two fingers, the wheel, a pointer that only moves over it, other buttons than the main one, a drag that is taken back, a number set from outside, where it is scrolled, and what it shows or whether it shows.
+    /// two fingers, the wheel, a pointer that only moves over it, other buttons than the main one, a drag that is taken back, a number set from outside, being opened from outside, where it is scrolled, and what it shows or whether it shows.
     pub const fn interactive(self) -> bool {
         self.bits()
             & !(EventKind::Shortcut.bit()
@@ -185,6 +189,7 @@ impl EventKinds {
                 | EventKind::Visible.bit()
                 | EventKind::InView.bit()
                 | EventKind::SetValue.bit()
+                | EventKind::Expand.bit()
                 | EventKind::PointerMove.bit()
                 | EventKind::Wheel.bit()
                 | EventKind::PressedBySecondary.bit()

@@ -1,7 +1,7 @@
 //! A row of menus at the top of a window (File, Edit, ...). Pressing a title opens its menu under it and pressing it
 //! again, anywhere outside or Escape closes it; while one is open, the pointer coming to another title opens that one,
 //! and Left and Right go to the neighbouring menu. From anywhere in the window Alt with the access key of a menu opens
-//! it and F10 opens the first (once a menu has such a key), with the focus on its first item; Down on a focused title opens its menu, Down again or Tab goes into it. The
+//! it and F10 or Alt alone opens the first and closes what is open (once a menu has such a key), with the focus on its first item; Down on a focused title opens its menu, Down again or Tab goes into it. The
 //! application keeps which menu is open (`MenuBarState`).
 
 use std::sync::Arc;
@@ -48,7 +48,7 @@ impl Menu {
 pub enum MenuBarInput {
     /// A title was pressed.
     Toggle(usize),
-    /// Its access key or F10 was pressed.
+    /// Its access key, F10 or Alt alone was pressed.
     OpenByKey(usize),
     /// The pointer came to a title (`over`) or left it.
     Hover {
@@ -212,7 +212,7 @@ pub fn menu_bar<Msg: Clone + Send + Sync + 'static>(
         return bar;
     }
     bar.on_shortcut(move |key, modifiers| match key {
-        Key::F(10) if modifiers == Modifiers::NONE => Some(on_input(if any_open {
+        Key::F(10) | Key::Alt if modifiers == Modifiers::NONE => Some(on_input(if any_open {
             MenuBarInput::Close
         } else {
             MenuBarInput::OpenByKey(0)

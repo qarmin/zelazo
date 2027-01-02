@@ -1,5 +1,5 @@
 use winit::keyboard::{Key as WinitKey, NamedKey};
-use zelazo_app::{Key, Modifiers};
+use zelazo_app::Key;
 
 fn named(key: NamedKey) -> Option<Key> {
     Some(match key {
@@ -36,12 +36,6 @@ fn named(key: NamedKey) -> Option<Key> {
     })
 }
 
-/// Whether a character key with these modifiers is a shortcut. Ctrl and Alt together are `AltGr` on Windows, which
-/// types the character.
-pub fn is_chord(modifiers: Modifiers) -> bool {
-    modifiers.ctrl != modifiers.alt || modifiers.meta
-}
-
 /// A chord on the key that types `=` (`+` with Shift on a US layout) or `_` (`-` with Shift) is named by the character
 /// a zoom shortcut asks for, so `Ctrl` and plus is `Char('+')` and `Ctrl` and minus `Char('-')` on every layout.
 fn chord_symbol(character: char) -> char {
@@ -52,7 +46,7 @@ fn chord_symbol(character: char) -> char {
     }
 }
 
-/// The framework keys of one winit key press. A chord (see `is_chord`) is named by its lowercase letter, as the
+/// The framework keys of one winit key press. A chord (see `Keyboard::is_chord`) is named by its lowercase letter, as the
 /// widgets expect (`Ctrl+C` is `Char('c')` whatever Shift and Caps Lock say), and a plus or minus by `chord_symbol`;
 /// anything else that produces text is that text, one key per character, also a key winit cannot name: on Windows
 /// text sent as `VK_PACKET` (the on-screen keyboard, input methods, remote desktop tools) is such a key. Space after a
@@ -150,17 +144,6 @@ mod tests {
             [Key::Space],
             "a chord stays the key"
         );
-    }
-
-    #[test]
-    fn alt_and_logo_chords_are_shortcuts_and_ctrl_with_alt_is_text() {
-        assert!(is_chord(Modifiers::CTRL) && is_chord(Modifiers::ALT) && is_chord(Modifiers::META));
-        assert!(!is_chord(Modifiers::NONE) && !is_chord(Modifiers::SHIFT));
-        assert!(!is_chord(Modifiers {
-            ctrl: true,
-            alt: true,
-            ..Modifiers::NONE
-        }));
     }
 
     #[test]

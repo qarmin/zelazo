@@ -157,8 +157,7 @@ impl Node {
             focusing,
             hold_ms,
             placement,
-            overhangs,
-            destructive,
+            marks,
             input_mode,
             max_chars,
             access_key,
@@ -166,6 +165,7 @@ impl Node {
             pan,
             reveal_focus,
             view_margin,
+            covered_above,
             children,
         } = self;
         *key == other.key
@@ -183,8 +183,7 @@ impl Node {
             && *focusing == other.focusing
             && *hold_ms == other.hold_ms
             && *placement == other.placement
-            && *overhangs == other.overhangs
-            && *destructive == other.destructive
+            && *marks == other.marks
             && *input_mode == other.input_mode
             && *max_chars == other.max_chars
             && *access_key == other.access_key
@@ -192,6 +191,7 @@ impl Node {
             && *pan == other.pan
             && *reveal_focus == other.reveal_focus
             && *view_margin == other.view_margin
+            && *covered_above == other.covered_above
             && *description == other.description
     }
 }

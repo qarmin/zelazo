@@ -85,7 +85,12 @@ extends = "neon"
 accent = "#abcdef"
 "##;
     let loaded = load_choice(text, None).unwrap();
-    let ThemeChoice::System { light, dark } = &loaded.choice else {
+    let ThemeChoice::System {
+        light,
+        dark,
+        high_contrast: None,
+    } = &loaded.choice
+    else {
         panic!("one theme")
     };
     assert_eq!((light.scheme, dark.scheme), (Scheme::Light, Scheme::Dark));
@@ -98,7 +103,7 @@ accent = "#abcdef"
         "the variant's own base"
     );
     assert_eq!(dark.color["accent"], zelazo_theme::Color::parse("#abcdef").unwrap());
-    assert_eq!(loaded.choice.pick(Some(Scheme::Light)).scheme, Scheme::Light);
+    assert_eq!(loaded.choice.pick(Some(Scheme::Light), false).scheme, Scheme::Light);
 
     let problems = load(text).unwrap_err();
     assert_eq!(codes(&problems), [Code::MalformedTheme], "one theme is asked for");
@@ -106,6 +111,28 @@ accent = "#abcdef"
     assert_eq!(codes(&half), [Code::MalformedTheme]);
     let both = load_choice("format = 1\nname = \"x\"\nextends = \"dark\"\n[light]\n[dark]\n", None).unwrap_err();
     assert_eq!(codes(&both), [Code::MalformedTheme]);
+}
+
+#[test]
+fn a_pair_takes_a_third_variant_for_high_contrast() {
+    let pair = "format = 1\nname = \"brand\"\n[radius]\nsm = 7\n[light]\n[dark]\n";
+    let loaded = load_choice(&format!("{pair}[high_contrast.color]\naccent = \"#00ff00\"\n"), None).unwrap();
+    let theme = loaded.choice.pick(Some(Scheme::Light), true);
+    assert_eq!(theme.radius["sm"], 7.0, "the shared tokens");
+    assert_eq!(theme.color["accent"], zelazo_theme::Color::parse("#00ff00").unwrap());
+    assert_eq!(theme.color["surface"], Theme::high_contrast().color["surface"]);
+    assert_eq!(loaded.choice.pick(Some(Scheme::Light), false).scheme, Scheme::Light);
+
+    let without = load_choice(pair, None).unwrap().choice;
+    assert_eq!(
+        without.pick(Some(Scheme::Light), true).scheme,
+        Scheme::Light,
+        "it has none"
+    );
+    let builtin = ThemeChoice::system(Theme::light(), Theme::dark()).following_accent();
+    assert_eq!(builtin.pick(None, true).name, Theme::high_contrast().name);
+    let alone = load_choice("format = 1\nname = \"x\"\n[high_contrast]\n", None).unwrap_err();
+    assert_eq!(codes(&alone), [Code::MalformedTheme]);
 }
 
 #[test]

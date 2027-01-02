@@ -124,6 +124,17 @@ fn f10_opens_the_first_menu_and_the_arrows_walk_the_bar_with_the_focus() {
 }
 
 #[test]
+fn alt_alone_goes_to_the_menu_bar_and_back() {
+    let mut h = typing();
+    h.key(Key::Alt).unwrap();
+    assert_eq!(focus(&h).as_deref(), Some("bar-0-menu-item-1"));
+    h.key(Key::Alt).unwrap();
+    assert_eq!(h.app().bar.open, None);
+    assert_eq!(focus(&h).as_deref(), Some("field"));
+    h.assert_clean();
+}
+
+#[test]
 fn escape_closes_a_menu_opened_by_its_key_also_one_with_nothing_to_pick() {
     for letter in ['f', 'm'] {
         let mut h = typing();

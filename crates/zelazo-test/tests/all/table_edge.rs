@@ -2,6 +2,7 @@
 
 use zelazo_app::{App, Element, Task, ViewCx};
 use zelazo_ir::WritingDirection;
+use zelazo_layout::ScrollBarLook;
 use zelazo_test::{DesignLint, DesignRules, Harness};
 use zelazo_widgets::{TableColumn, TableInput, TableState, table};
 
@@ -143,4 +144,32 @@ fn a_header_scrolled_away_with_its_rows_can_be_scrolled_back_so_the_lints_say_no
             assert_eq!(found, [], "{direction:?} {by}");
         }
     }
+}
+
+#[test]
+fn the_last_row_ends_above_the_scroll_bar_under_the_rows() {
+    let mut h = harness(WritingDirection::Ltr);
+    let bar = ScrollBarLook::default();
+    let room = bar.thickness + 2.0 * bar.margin;
+    let (row, below) = {
+        h.scroll("files-body", 0.0, 1.0e6).unwrap();
+        let table = h.rect("files-body").unwrap();
+        (h.rect("files-row-49").unwrap(), table.bottom())
+    };
+    assert_eq!(below - row.bottom(), room);
+
+    let wide = TableColumn::new("only", "Only", WIDTH);
+    let mut h = Harness::new(Files {
+        table: TableState::new(vec![wide]),
+        direction: WritingDirection::Ltr,
+        reorderable: false,
+    })
+    .size(VIEW as u32, 260);
+    h.scroll("files-body", 0.0, 1.0e6).unwrap();
+    let table = h.rect("files-body").unwrap();
+    assert_eq!(
+        h.rect("files-row-49").unwrap().bottom(),
+        table.bottom(),
+        "no bar, no room for it"
+    );
 }

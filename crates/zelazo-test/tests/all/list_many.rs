@@ -48,7 +48,10 @@ impl App for Page {
             Msg::List(input) => match self.list.apply(input) {
                 ListOutcome::Activated(index) => self.opened = Some(index),
                 ListOutcome::Menu(menu) => self.menu = Some(menu),
-                ListOutcome::Changed | ListOutcome::Moved(_) | ListOutcome::Dropped { .. } => {}
+                ListOutcome::Changed
+                | ListOutcome::Moved(_)
+                | ListOutcome::Dropped { .. }
+                | ListOutcome::DroppedOn(_) => {}
             },
             Msg::Button(index) => self.pressed = Some(index),
         }

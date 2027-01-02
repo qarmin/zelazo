@@ -40,6 +40,7 @@ impl SharedText {
         for data in self.with(|engine| engine.added_fonts()) {
             drop(engine.add_font(data));
         }
+        engine.take_han(self.with(|engine| engine.han_variant()));
         Self(Arc::new(Mutex::new(engine)))
     }
 

@@ -1,4 +1,4 @@
-use std::{ops::Range, sync::Arc};
+use std::ops::Range;
 
 use skrifa::{
     FontRef,
@@ -121,42 +121,33 @@ pub fn part_bars(
 pub type PartBox = (usize, [f32; 4]);
 
 impl TextEngine {
-    /// `text` as a text node `width` wide paints it with `TextOverflow::BreakWords`.
-    fn shape_broken(
+    /// How far below the top of a text that a text node `width` wide paints with `TextOverflow::BreakWords` each of its
+    /// lines starts.
+    pub fn line_tops(
         &mut self,
         text: &str,
         typography: &Typography,
         (width, align, direction): (f32, TextAlign, WritingDirection),
-    ) -> Arc<ShapedText> {
+    ) -> Vec<f32> {
         let placement = TextPlacement {
             align,
             overflow: TextOverflow::BreakWords,
             direction: Some(direction),
             ..TextPlacement::default()
         };
-        self.shape_placed(text, typography, (width, 0.0, None), placement)
+        tops(&self.shape_placed(text, typography, (width, 0.0, None), placement))
     }
 
-    /// How far below the top of such a text each of its lines starts.
-    pub fn line_tops(
-        &mut self,
-        text: &str,
-        typography: &Typography,
-        placed: (f32, TextAlign, WritingDirection),
-    ) -> Vec<f32> {
-        tops(&self.shape_broken(text, typography, placed))
-    }
-
-    /// Where `parts` of `text` stand when a text node `width` wide paints it with `TextOverflow::BreakWords`: a box as high
-    /// as its line for each piece of a line that a part covers.
+    /// Where `parts` of `text` stand when a text node `width` wide paints it as `placement` says, from its top: a box as
+    /// high as its line for each piece of a line that a part covers.
     pub fn part_boxes(
         &mut self,
         text: &str,
         typography: &Typography,
         parts: &[Range<u32>],
-        (width, align, direction): (f32, TextAlign, WritingDirection),
+        (width, placement): (f32, TextPlacement),
     ) -> Vec<PartBox> {
-        let shaped = self.shape_broken(text, typography, (width, align, direction));
+        let shaped = self.shape_placed(text, typography, (width, 0.0, None), placement);
         let tops = tops(&shaped);
         let mut boxes = Vec::new();
         for (index, part) in parts.iter().enumerate() {
@@ -186,7 +177,8 @@ struct Piece<'a> {
     run: &'a GlyphRun,
 }
 
-/// The pieces of the bytes `part` of `shaped`, line by line and from left to right.
+/// The pieces of the bytes `part` of `shaped`, line by line and from left to right; an ellipsis belongs to the part that
+/// has the first byte it stands for.
 fn pieces<'a>(shaped: &'a ShapedText, part: &Range<u32>) -> Vec<Piece<'a>> {
     let mut pieces: Vec<Piece<'a>> = Vec::new();
     let bytes = part.start as usize..part.end as usize;

@@ -398,6 +398,21 @@ fn a_sparkline_stays_in_its_box_and_tells_its_last_reading() {
 }
 
 #[test]
+fn a_sparkline_keeps_the_place_of_readings_that_are_missing() {
+    let values = vec![f64::NAN, f64::NAN, f64::NAN, 50.0, 100.0];
+    let h = Harness::new(Drawn(move |_: &ViewCx| {
+        sparkline("cpu", "CPU", values.clone(), "color.accent", Some((0.0, 100.0)))
+            .width(72.0)
+            .height(40.0)
+    }));
+    let node = h.runtime().node().find(&"cpu-line".into()).unwrap().clone();
+    let Primitive::Polyline(line) = &node.kind else {
+        panic!("a polyline")
+    };
+    assert_eq!(line.points, [[0.75, 0.5], [1.0, 0.0]]);
+}
+
+#[test]
 fn the_labels_beside_the_axis_fit_for_every_size_of_the_text() {
     let series = vec![Series::new("cpu", "color.accent", vec![(0.0, 0.0), (1.0, 100.0)])];
     for scale in [1.0, 1.25, 1.5, 2.0] {

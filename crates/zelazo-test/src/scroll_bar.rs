@@ -13,6 +13,10 @@ pub(crate) struct BarGrab {
     key: NodeKey,
     axis: Axis,
     grab: f32,
+    /// Where along the bar the pointer was last.
+    at: f32,
+    /// `UiStore::unseen_scroll` of the node then: rows that came above since moved the thumb away from the pointer.
+    unseen: f64,
 }
 
 const fn along(point: Point, axis: Axis) -> f32 {
@@ -69,11 +73,14 @@ impl HarnessCore {
         } else {
             length / 2.0
         };
+        let axis = bar.axis;
         self.ground(&key);
         self.bar_grab = Some(BarGrab {
+            unseen: self.runtime.ui().unseen_scroll(&key),
             key,
-            axis: bar.axis,
+            axis,
             grab,
+            at,
         });
         self.drag_scroll_bar(point)?;
         Ok(true)
@@ -81,7 +88,7 @@ impl HarnessCore {
 
     /// While a bar is held: scrolls its node so the thumb follows the pointer. False when no bar is held.
     pub(crate) fn drag_scroll_bar(&mut self, point: Point) -> Result<bool, HarnessError> {
-        let Some(grab) = self.bar_grab.clone() else {
+        let Some(mut grab) = self.bar_grab.clone() else {
             return Ok(false);
         };
         let look = scroll_bar_look(self.runtime.theme());
@@ -92,13 +99,20 @@ impl HarnessCore {
         else {
             return Ok(true);
         };
-        let offset = bar.offset_at(along(point, grab.axis) - grab.grab);
+        let unseen = self.runtime.ui().unseen_scroll(&grab.key);
+        if unseen.to_bits() != grab.unseen.to_bits() {
+            // On from where the thumb is now, or the next step would take the rows back out of sight.
+            grab.grab = grab.at - bar.thumb_start();
+        }
+        let at = along(point, grab.axis);
+        let offset = bar.offset_at(at - grab.grab);
         let current = self.runtime.ui().scroll.get(&grab.key).copied().unwrap_or_default();
         let (x, y) = match grab.axis {
             Axis::Vertical => (current.x, offset),
             Axis::Horizontal => (offset, current.y),
         };
         self.scroll_to(&grab.key, x, y)?;
+        self.bar_grab = Some(BarGrab { at, unseen, ..grab });
         Ok(true)
     }
 

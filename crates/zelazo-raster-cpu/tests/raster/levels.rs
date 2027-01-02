@@ -1,5 +1,5 @@
 //! The same scene at every SIMD level the machine has: the levels without fused multiply-add must give the same bytes
-//! as the reference (`EXTERNAL_DEPS.md` VC-1), the fused ones only a level of difference in a few pixels.
+//! as the reference (`EXTERNAL_DEPS.md` `vello_cpu`), the fused ones only a level of difference in a few pixels.
 
 use zelazo_ir::GradientShape;
 use zelazo_layout::Rect;

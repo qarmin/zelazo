@@ -5,7 +5,8 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use zelazo_i18n::{Arg, Catalog, PSEUDO, closest_language, system_languages};
+use zelazo_i18n::{Arg, Catalog, DateLength, Locale, PSEUDO, closest_language, system_languages};
+use zelazo_widgets::Date;
 
 /// Constants for every message id, generated from `locales/pl.ftl` by `build.rs`.
 pub mod ids {
@@ -71,6 +72,22 @@ pub fn text(locale: &str, id: &str) -> String {
 
 pub fn text_with(locale: &str, id: &str, args: &[(&str, Arg)]) -> String {
     with(locale, |catalog| catalog.text_with(id, args)).unwrap_or_else(|| id.to_owned())
+}
+
+/// Their rules for numbers and dates. An application that is not a source of pictures takes `Locale::for_reader`, which
+/// knows the region of the user.
+static RULES: LazyLock<Vec<(&'static str, Option<Locale>)>> = LazyLock::new(|| {
+    LOCALES
+        .iter()
+        .map(|locale| (*locale, Locale::new(locale).ok()))
+        .collect()
+});
+
+pub fn date(locale: &str, day: Date) -> String {
+    let rules = RULES.iter().find(|(tag, _)| *tag == locale);
+    rules
+        .and_then(|(_, rules)| rules.as_ref())
+        .map_or_else(|| day.to_string(), |rules| rules.date(day, DateLength::Long))
 }
 
 /// Whether every locale built and no text was asked for that the translations lack.

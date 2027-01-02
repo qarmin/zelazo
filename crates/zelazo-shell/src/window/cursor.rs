@@ -13,7 +13,13 @@ impl<A: App> Handler<A> {
         if cursor == self.cursor {
             return;
         }
-        self.cursor = cursor;
+        let before = std::mem::replace(&mut self.cursor, cursor);
+        if before == Cursor::Hidden || cursor == Cursor::Hidden {
+            gfx.window.set_cursor_visible(cursor != Cursor::Hidden);
+        }
+        if cursor == Cursor::Hidden {
+            return;
+        }
         gfx.window.set_cursor(match cursor {
             Cursor::Text => CursorIcon::Text,
             Cursor::Pointer => CursorIcon::Pointer,
@@ -25,6 +31,12 @@ impl<A: App> Handler<A> {
             Cursor::NotAllowed => CursorIcon::NotAllowed,
             Cursor::Crosshair => CursorIcon::Crosshair,
             Cursor::Wait => CursorIcon::Wait,
+            Cursor::Progress => CursorIcon::Progress,
+            Cursor::Help => CursorIcon::Help,
+            Cursor::Copy => CursorIcon::Copy,
+            Cursor::Alias => CursorIcon::Alias,
+            Cursor::ZoomIn => CursorIcon::ZoomIn,
+            Cursor::ZoomOut => CursorIcon::ZoomOut,
             Cursor::NsResize => CursorIcon::NsResize,
             Cursor::EwResize => CursorIcon::EwResize,
             Cursor::NwseResize => CursorIcon::NwseResize,

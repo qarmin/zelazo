@@ -22,4 +22,7 @@ pub use engine::{Frame, layout_frame, layout_window, layout_window_remembering, 
 pub use geometry::{Point, Rect, UNBOUNDED};
 pub use measure::{Available, EstimateMeasure, Measure};
 pub use remember::LayoutMemory;
-pub use result::{Axis, Drawn, Layout, LayoutStats, NodeLayout, SCROLL_BAR, ScrollBar, ScrollBarLook};
+pub use result::{
+    Axis, Drawn, Layout, LayoutStats, NodeLayout, SCROLL_BAR, SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, ScrollBar,
+    ScrollBarLook,
+};

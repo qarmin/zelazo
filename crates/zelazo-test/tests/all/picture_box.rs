@@ -1,7 +1,8 @@
 //! `picture_box`: an inner box where a picture of a known size lands by its fit, for marks over a camera picture.
 
 use zelazo_app::{App, Element, Task, ViewCx};
-use zelazo_ir::{Dimension, Edges, LayoutStyle, MediaFit, Polyline, Position, Size, Style, Token};
+use zelazo_ir::{Code, Dimension, Edges, LayoutStyle, MediaFit, Polyline, Position, Size, Style, Token};
+use zelazo_scene::{MemoryAssets, Rgba8Image};
 use zelazo_test::Harness;
 use zelazo_video::{VideoFrame, Videos};
 use zelazo_widgets::picture_box;
@@ -191,4 +192,60 @@ fn a_view_that_reads_a_picture_size_is_built_again_when_the_size_changes_not_for
     assert_eq!(inner(&mut h), (400.0, 300.0), "a new shape builds the view again");
     assert_eq!(builds(&h), after_first + 2);
     h.assert_clean();
+}
+
+/// A picture or a film in a box of `side`.
+struct Empty {
+    side: f32,
+    film: bool,
+}
+
+impl App for Empty {
+    type Msg = ();
+
+    fn update(&mut self, (): ()) -> Task<()> {
+        Task::none()
+    }
+
+    fn view(&self, _: &ViewCx) -> Element<()> {
+        let picture = if self.film {
+            Element::video("shown", "photo")
+        } else {
+            Element::image("shown", "photo")
+        };
+        Element::container("root").child(picture.layout(LayoutStyle {
+            size: Size {
+                width: Dimension::Px(self.side),
+                height: Dimension::Px(self.side),
+            },
+            shrink: 0.0,
+            ..LayoutStyle::default()
+        }))
+    }
+}
+
+#[test]
+fn a_picture_without_pixels_is_told_as_missing_and_one_without_a_box_draws_nothing() {
+    for (width, height, side) in [(0, 0, 40.0), (0, 8, 40.0), (8, 0, 40.0), (8, 8, 0.0), (0, 0, 0.0)] {
+        let image = Rgba8Image {
+            width,
+            height,
+            data: vec![255; (width * height * 4) as usize],
+        };
+        let assets = MemoryAssets::default().with("photo", image);
+        let mut h = Harness::new(Empty { side, film: false }).size(60, 60).assets(assets);
+        let frame = h.frame().unwrap();
+        let blank = frame.pixel(59, 59);
+        let drawn = (0..60).any(|y| (0..60).any(|x| frame.pixel(x, y) != blank));
+        assert_eq!(
+            drawn,
+            side > 0.0,
+            "{width}x{height} in {side}: a mark in place of the picture"
+        );
+        if side > 0.0 {
+            assert!(h.diagnostics().unwrap().has(Code::MissingAsset), "{width}x{height}");
+        }
+    }
+    let mut h = Harness::new(Empty { side: 0.0, film: true }).size(60, 60);
+    h.frame().unwrap();
 }

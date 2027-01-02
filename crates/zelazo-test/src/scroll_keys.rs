@@ -5,7 +5,7 @@ use zelazo_app::{AnyMsg, Key, Modifiers};
 use zelazo_ir::{Layer, NodeKey, Pan, Role};
 use zelazo_layout::{Layout, NodeLayout};
 
-use crate::{HarnessError, KeyOutcome, cause::Reason, harness::HarnessCore, list_keys::list_role};
+use crate::{HarnessError, KeyOutcome, Side, cause::Reason, harness::HarnessCore, list_keys::list_role};
 
 /// What an arrow scrolls by, as in browsers.
 const LINE: f32 = 40.0;
@@ -40,6 +40,14 @@ impl Turn {
             _ => return None,
         };
         Some(Self { across, onward, reach })
+    }
+
+    fn page(side: Side) -> Self {
+        Self {
+            across: matches!(side, Side::Left | Side::Right),
+            onward: matches!(side, Side::Right | Side::Bottom),
+            reach: Reach::Page,
+        }
     }
 
     fn range(self, placed: &NodeLayout) -> f64 {
@@ -86,19 +94,31 @@ impl HarnessCore {
         let focus = self.runtime.ui().focus.clone();
         let boxes = boxes_for(self.layout()?, focus.as_ref(), turn);
         for placed in boxes {
-            let page = self.runtime.node().find(&placed.key).and_then(|node| match node.pan {
-                Pan::ScrollPages(page) if page > 0.0 => Some(page),
-                _ => None,
-            });
-            let range = placed.scroll_range();
-            self.ground(&placed.key);
-            let moved = self.scroll_if_moves(&placed.key, turn.by(&placed, page), (range.width, range.height))?;
-            if moved.is_some() {
+            if self.turn(&placed, turn)? {
                 self.dirty.add(Reason::Keyboard);
                 return Ok(KeyOutcome::Scrolled(placed.key));
             }
         }
         Ok(KeyOutcome::Ignored)
+    }
+
+    /// Moves `key` by the page towards `side`; whether it moved.
+    pub(crate) fn turn_page(&mut self, key: &NodeKey, side: Side) -> Result<bool, HarnessError> {
+        let Some(placed) = self.layout()?.get(key).cloned() else {
+            return Ok(false);
+        };
+        self.turn(&placed, Turn::page(side))
+    }
+
+    fn turn(&mut self, placed: &NodeLayout, turn: Turn) -> Result<bool, HarnessError> {
+        let page = self.runtime.node().find(&placed.key).and_then(|node| match node.pan {
+            Pan::ScrollPages(page) if page > 0.0 => Some(page),
+            _ => None,
+        });
+        let range = placed.scroll_range();
+        self.ground(&placed.key);
+        let moved = self.scroll_if_moves(&placed.key, turn.by(placed, page), (range.width, range.height))?;
+        Ok(moved.is_some())
     }
 }
 

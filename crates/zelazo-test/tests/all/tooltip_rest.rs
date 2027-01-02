@@ -118,7 +118,7 @@ fn a_key_closes_the_tooltip_the_focus_shows() {
 fn a_moving_pointer_does_not_rest() {
     let mut h = tools();
     for step in 0..10 {
-        h.hover(zelazo_test::Selector::At("open".into(), 2.0 + step as f32, 5.0))
+        h.hover(zelazo_test::Selector::At("open".into(), 2.0 + 3.0 * step as f32, 5.0))
             .unwrap();
         h.advance(200);
         assert!(!shows(&mut h, "open"), "step {step}");
@@ -177,4 +177,16 @@ fn a_pointer_on_its_way_over_tooltips_builds_no_view() {
     h.hover("plain").unwrap();
     assert!(!shows(&mut h, "open"));
     assert_eq!(builds(&h), before + 2);
+}
+
+#[test]
+fn a_hand_that_trembles_on_the_mouse_still_rests() {
+    let mut h = tools();
+    let at = h.rect("open").unwrap().center();
+    h.hover((at.x, at.y)).unwrap();
+    for step in 0..6 {
+        h.advance(100);
+        h.hover((at.x + (step % 2) as f32, at.y + 1.0)).unwrap();
+    }
+    assert!(shows(&mut h, "open"));
 }

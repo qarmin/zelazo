@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use zelazo_app::{App, Element, Space, Task, ViewCx};
-use zelazo_ir::WritingDirection;
+use zelazo_ir::{NodeMark, WritingDirection};
 use zelazo_test::{Harness, TreeDump};
 use zelazo_widgets::{column, label, virtual_grid};
 
@@ -237,7 +237,7 @@ impl App for WideNames {
             .build(|i| {
                 label(&format!("name{i}"), "Incomprehensibilities").map_node(|mut node| {
                     node.layout.shrink = 0.0;
-                    node.overhangs = true;
+                    node.marks.insert(NodeMark::Overhangs);
                     node
                 })
             })

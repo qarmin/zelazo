@@ -1,10 +1,12 @@
 mod carets;
+mod held;
 
 use std::{ops::Range, sync::Arc};
 
 use crate::{
     buffer::{Buffer, Edit},
-    find::{FindCache, Query},
+    find::Query,
+    found::{FindCache, Same},
     history::{Change, History, Kind},
     long_lines::LongLines,
     motion::{self, next_grapheme, previous_grapheme},
@@ -43,6 +45,10 @@ pub struct Editor {
     granular: Option<Granular>,
     /// The revision and the carets `release` left; anything typed or moved since makes them differ.
     released: Option<(u64, Selections)>,
+    /// The same for `select_all`.
+    selected_all: Option<(u64, Selections)>,
+    /// The same for `hold_selected`.
+    held: Option<(u64, Selections, held::Held)>,
 }
 
 /// The unit a drag after a double or triple click selects by, and the one it started on (kept selected).
@@ -96,7 +102,7 @@ impl Editor {
         self.long_lines.row_starts((&self.buffer, self.revision), line, grid)
     }
 
-    /// Every match of `query` in the text, from the start; looked for again only after the text or the query changed. Of
+    /// Every match of `query` in the text, from the start; looked for again only after the query changed, and in the lines an edit touched. Of
     /// more than [`MOST_FOUND`](crate::MOST_FOUND) only so many.
     pub fn find(&self, query: &Query) -> Arc<[Range<usize>]> {
         self.found.get(&self.buffer, query, self.revision)
@@ -117,6 +123,7 @@ impl Editor {
         self.goal_column = None;
         self.row_goal = None;
         self.granular = None;
+        self.held = None;
         self.history.seal();
     }
 
@@ -136,8 +143,17 @@ impl Editor {
 
     /// Whether nothing was typed or moved since [`Editor::release`].
     pub fn is_released(&self) -> bool {
-        let released = self.released.as_ref();
-        released.is_some_and(|(revision, carets)| *revision == self.revision && *carets == self.selections)
+        self.is_as_left(self.released.as_ref())
+    }
+
+    /// Whether nothing was typed or moved since [`Editor::select_all`]: the caret is at the end of the text, but what the
+    /// user looks at stays in view.
+    pub fn is_all_selected(&self) -> bool {
+        self.is_as_left(self.selected_all.as_ref())
+    }
+
+    fn is_as_left(&self, left: Option<&(u64, Selections)>) -> bool {
+        left.is_some_and(|(revision, selections)| *revision == self.revision && *selections == self.selections)
     }
 
     /// Replaces the whole text and forgets the undo log; the caret goes to the start.
@@ -199,20 +215,30 @@ impl Editor {
     }
 
     pub fn delete_word_back(&mut self) {
-        self.delete_words(|buffer, caret| motion::word_left(buffer, caret)..caret);
+        self.delete_around(|buffer, caret| motion::word_left(buffer, caret)..caret);
     }
 
     pub fn delete_word_forward(&mut self) {
-        self.delete_words(|buffer, caret| caret..motion::word_right(buffer, caret));
+        self.delete_around(|buffer, caret| caret..motion::word_right(buffer, caret));
     }
 
-    fn delete_words(&mut self, word_at: impl Fn(&Buffer, usize) -> Range<usize>) {
+    /// Deletes what is selected, or from each caret to the start of its line.
+    pub fn delete_to_line_start(&mut self) {
+        self.delete_around(|buffer, caret| buffer.line_start(buffer.position(caret).line)..caret);
+    }
+
+    /// Deletes what is selected, or from each caret to the end of its line.
+    pub fn delete_to_line_end(&mut self) {
+        self.delete_around(|buffer, caret| caret..buffer.line_end(buffer.position(caret).line));
+    }
+
+    fn delete_around(&mut self, range_at: impl Fn(&Buffer, usize) -> Range<usize>) {
         let ranges = self
             .selections
             .iter()
             .map(|s| {
                 if s.is_caret() {
-                    word_at(&self.buffer, s.head)
+                    range_at(&self.buffer, s.head)
                 } else {
                     s.range()
                 }
@@ -291,6 +317,10 @@ impl Editor {
     fn replace_text(&mut self, range: Range<usize>, text: &str) {
         let (line, removed) = self.buffer.lines_around(range.clone());
         let lines = self.buffer.len_lines();
+        self.found.note(Same {
+            start: self.buffer.clamp(range.start),
+            end: self.buffer.len_chars() - self.buffer.clamp(range.end),
+        });
         self.buffer.splice(range, text);
         self.wraps.note(LineSplice {
             line,
@@ -302,6 +332,7 @@ impl Editor {
     fn restore_text(&mut self, text: &Buffer, lines: LineSplice) {
         self.buffer = text.clone();
         self.wraps.note(lines);
+        self.found.forget();
     }
 
     fn restored(&mut self, selections: Selections) {
@@ -339,6 +370,7 @@ impl Editor {
             inserted: (removed + self.buffer.len_lines()).saturating_sub(before.len_lines()),
         };
         self.wraps.note(lines);
+        self.found.forget();
         let change = Change::Whole {
             inserted: self.buffer.len_bytes(),
             after: self.buffer.clone(),
@@ -409,6 +441,7 @@ impl Editor {
             inserted: (removed + self.buffer.len_lines()).saturating_sub(before.len_lines()),
         };
         self.wraps.note(lines);
+        self.found.forget();
         Change::Whole {
             before,
             after: self.buffer.clone(),

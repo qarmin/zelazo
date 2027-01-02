@@ -15,6 +15,7 @@ fn shape(engine: &mut TextEngine, text: &str) -> Arc<ShapedText> {
         letter_spacing: 0.0,
         italic: false,
         advances: TextAdvances::Fractional,
+        features: Vec::new(),
         parts: Vec::new(),
     };
     engine.shape(text, &typography, Some(300.0))

@@ -69,7 +69,7 @@ pub fn tools() -> Vec<Value> {
                 "ms": {"type": "integer", "description": "hold: how long the button stays down; drag and swipe: how long the move takes (a flick)"},
                 "cursor": {"type": "integer", "description": "ime_preedit: byte offset of the input method's cursor in the text"},
                 "cursor_end": {"type": "integer", "description": "ime_preedit: byte offset where the active segment starting at cursor ends"},
-                "key": {"description": "tab, enter, space, escape, up, down, left, right, home, end, page_up, page_down, backspace, delete, insert, print_screen, {\"f\": 5} or {\"char\": \"a\"}"},
+                "key": {"description": "tab, enter, space, escape, up, down, left, right, home, end, page_up, page_down, backspace, delete, insert, print_screen, context_menu, alt (pressed and let go alone), {\"f\": 5} or {\"char\": \"a\"}"},
                 "modifiers": {"type": "object", "properties": {"shift": {"type": "boolean"}, "ctrl": {"type": "boolean"}, "alt": {"type": "boolean"}, "meta": {"type": "boolean"}}},
                 "button": {"type": "string", "enum": ["primary", "secondary", "middle"], "description": "press_down, release and drag: the button, primary by default; another one drags only a node that takes it"},
                 "clicks": {"type": "integer", "description": "2 for a double click, 3 for a triple click"},
@@ -168,7 +168,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             Method::Set,
-            "Switch the theme: {\"theme\": {\"builtin\": \"light\"}} (or \"system\": light or dark as the desktop prefers), {\"theme\": {\"toml\": \"...\"}} or {\"theme\": {\"path\": \"brand.toml\"}} (a file with [light] and [dark] follows the desktop). Change a node of the running view: {\"node\": {\"target\": {\"key\": \"save\"}, \"patch\": {\"layout\": {\"gap\": 12}}}} merges into the node's name, description, state, layer, layout, style, cursor or kind and answers with the node (an empty patch only answers: the layout and style the view gave it); {\"node\": {\"target\": ..., \"reset\": true}} or {\"reset_nodes\": true} take changes back",
+            "Switch the theme: {\"theme\": {\"builtin\": \"light\"}} (or \"system\": light, dark or high contrast as the desktop prefers), {\"theme\": {\"toml\": \"...\"}} or {\"theme\": {\"path\": \"brand.toml\"}} (a file with [light] and [dark] follows the desktop). Change a node of the running view: {\"node\": {\"target\": {\"key\": \"save\"}, \"patch\": {\"layout\": {\"gap\": 12}}}} merges into the node's name, description, state, layer, layout, style, cursor or kind and answers with the node (an empty patch only answers: the layout and style the view gave it); {\"node\": {\"target\": ..., \"reset\": true}} or {\"reset_nodes\": true} take changes back",
             json!({"theme": {"type": "object"}, "node": {"type": "object"}, "reset_nodes": {"type": "boolean"}}),
         ),
     ]

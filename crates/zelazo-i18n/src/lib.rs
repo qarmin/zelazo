@@ -1,8 +1,11 @@
 //! Translations with Fluent: a catalog of locales with a fallback, a pseudo-locale that makes every text longer and
 //! accented (so a layout that only fits English shows up as overflow diagnostics), and Rust constants for message ids
-//! generated at build time, so a misspelled id does not compile.
+//! generated at build time, so a misspelled id does not compile. With the feature `locale` also numbers, dates and
+//! sorting by the rules of a language.
 
 mod codegen;
+#[cfg(feature = "locale")]
+mod locale;
 mod system;
 
 use std::{
@@ -12,6 +15,8 @@ use std::{
 
 pub use codegen::{IdError, MessageInfo, message_ids, messages, rust_constants};
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
+#[cfg(feature = "locale")]
+pub use locale::{DateLength, Locale};
 pub use system::{closest_language, system_languages};
 use unic_langid::LanguageIdentifier;
 pub use zelazo_ir::pseudo;
@@ -62,14 +67,14 @@ impl From<usize> for Arg {
     }
 }
 
-struct Locale {
+struct Translation {
     tag: String,
     bundle: FluentBundle<FluentResource>,
 }
 
 /// Every locale of an application; texts come from the active one, then from the first one added.
 pub struct Catalog {
-    locales: Vec<Locale>,
+    locales: Vec<Translation>,
     active: usize,
     pseudo: bool,
     missing: Mutex<BTreeSet<String>>,
@@ -101,7 +106,7 @@ impl Catalog {
             locale: tag.to_owned(),
             problems: format!("{errors:?}"),
         })?;
-        self.locales.push(Locale {
+        self.locales.push(Translation {
             tag: tag.to_owned(),
             bundle,
         });

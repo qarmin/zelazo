@@ -1,5 +1,8 @@
 use zelazo_app::{Element, ViewCx};
-use zelazo_ir::{Align, Dimension, FlexDirection, Justify, LayoutStyle, MediaFit, NodeKey, Overflow, Size};
+use zelazo_ir::{
+    Align, Dimension, Edges, FlexDirection, ImageSource, Justify, LayoutStyle, MediaFit, NineSlice, NodeKey, Overflow,
+    Position, Size, Style,
+};
 
 /// A box that fills its parent and holds, centred, an inner box `{key}-picture` of the shape of a picture `size`
 /// pixels large placed by `fit`: where a video or image node with that fit draws its picture. The children go into
@@ -52,4 +55,43 @@ pub fn picture_box<Msg: 'static>(
             ..LayoutStyle::default()
         })
         .child(picture)
+}
+
+/// A column of `children` in a frame drawn by the picture `source`, cut along its borders by `slice`: the corners keep
+/// their size at any size of the box, the rest is stretched. The children lie within the borders; a layout of its own
+/// (`Element::layout`) may put them elsewhere. A button with such a frame is this with `on_press` and another `source`
+/// for each of its states.
+pub fn sliced_frame<Msg: 'static>(
+    key: &str,
+    source: impl Into<ImageSource>,
+    slice: NineSlice,
+    children: impl IntoIterator<Item = Element<Msg>>,
+) -> Element<Msg> {
+    let [top, right, bottom, left] = slice.borders.map(|border| f32::from(border) * slice.scale.0);
+    let edge = Some(0.0);
+    let frame = Element::image(NodeKey::joined(key, "-frame"), source)
+        .layout(LayoutStyle {
+            position: Position::Absolute,
+            inset: Edges {
+                top: edge,
+                right: edge,
+                bottom: edge,
+                left: edge,
+            },
+            ..LayoutStyle::default()
+        })
+        .style(Style::default().fit(MediaFit::Sliced(slice)));
+    Element::container(key.to_owned())
+        .layout(LayoutStyle {
+            direction: FlexDirection::Column,
+            padding: Edges {
+                top,
+                right,
+                bottom,
+                left,
+            },
+            ..LayoutStyle::default()
+        })
+        .child(frame)
+        .with_children(children)
 }

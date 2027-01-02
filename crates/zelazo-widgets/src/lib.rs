@@ -17,7 +17,6 @@ mod combo_state;
 mod command_palette;
 mod completion;
 mod completion_state;
-mod date;
 mod date_picker;
 mod dialog;
 mod direction;
@@ -43,12 +42,15 @@ mod floating;
 mod fuzzy;
 mod grip;
 mod held_band;
+mod held_parents;
+mod held_rows;
 mod icons;
 mod input_group;
 mod key_caps;
 mod layout;
 mod list;
 mod list_carry;
+mod list_drops;
 mod list_many;
 mod list_marks;
 mod menu;
@@ -68,6 +70,7 @@ mod range_slider;
 mod reorder;
 mod resizable;
 mod rich_text;
+mod row_drop;
 mod row_heights;
 mod rows;
 mod segmented;
@@ -80,6 +83,7 @@ mod snackbar;
 mod spin_box;
 mod split;
 mod stepper;
+mod sticky_rows;
 mod style;
 mod table;
 mod table_column;
@@ -124,10 +128,10 @@ pub use completion::with_completion;
 pub use completion_state::{
     Completed, CompletionInput, CompletionQuery, CompletionState, Suggestion, is_word_char, words_around,
 };
-pub use date::{Date, MONTH_NAMES, WEEKDAY_NAMES, Weekday, days_in_month, is_leap};
 pub use date_picker::{DAY_CELL, DateInput, DatePicker, DatePickerState, date_key, date_picker};
 pub use dialog::{
-    ButtonOrder, DIALOG_WIDTH, DialogButton, dialog, dialog_buttons, dialog_buttons_labeled, dialog_with_width,
+    ButtonOrder, DIALOG_WIDTH, DialogButton, DialogLabel, dialog, dialog_buttons, dialog_buttons_labeled,
+    dialog_with_width,
 };
 pub use dock::dock;
 pub use dock_float::Floating;
@@ -167,13 +171,14 @@ pub use option_sections::OptionSections;
 pub use pager::{Pager, pager, pager_pages_key};
 pub use pagination::{PaginationLabels, pagination, pagination_labeled};
 pub use palette_state::{Command, PaletteInput, PaletteState, command_for};
-pub use picture::picture_box;
+pub use picture::{picture_box, sliced_frame};
 pub use progress::{indeterminate_bar, progress_bar, skeleton, spinner};
 pub use radio::{RADIO_DOT, Radio, RadioGroup, radio, radio_group};
 pub use range_slider::{RangeEnd, RangeInput, RangeSlider, RangeState, range_slider};
 pub use reorder::{Moved, ReorderInput, ReorderRow, ReorderState, reorder_list, row_grip};
 pub use resizable::{RESIZE_GRIP, Resizable, resizable};
-pub use rich_text::{Span, rich_text, selectable_text};
+pub use rich_text::{Span, rich_text, rich_text_with_overflow, selectable_text};
+pub use row_drop::{AtRelease, RowCarry, RowDrop, RowGrab};
 pub use row_heights::RowHeights;
 pub use rows::{RowBlock, content_height, scrolled_height};
 pub use segmented::{Segmented, segmented};
@@ -188,6 +193,7 @@ pub use snackbar::{
 pub use spin_box::{SpinBox, SpinBoxState, SpinInput, spin_box};
 pub use split::{DIVIDER, Split, SplitView, split_view};
 pub use stepper::stepper;
+pub use sticky_rows::StickyRows;
 pub use table::{Table, table};
 pub use table_column::{MIN_COLUMN_WIDTH, TableColumn};
 pub use table_input::{CellAt, RowBand, SortOrder, TableInput, TableMenu, TableOutcome, TableSpot};
@@ -200,7 +206,7 @@ pub use text_menu::{
     TextAction, TextMenuInput, TextMenuState, TextMenuTarget, text_menu, text_menu_labeled, with_editor_menu,
     with_text_menu,
 };
-pub use time_picker::{Time, TimeInput, TimePicker, TimePickerState, time_picker};
+pub use time_picker::{TimeInput, TimePicker, TimePickerState, time_picker};
 pub use toggle::{Checkbox, Switch, checkbox, switch};
 pub use tooltip::{with_rich_tooltip, with_tooltip};
 pub use tree::{TreeView, tree_view};
@@ -209,4 +215,5 @@ pub use tree_table_state::{TreeTableOutcome, TreeTableState};
 pub use virtual_grid::{GridCells, VirtualGrid, virtual_grid};
 pub use virtual_list::{VirtualList, virtual_list};
 pub use window_frame::{FRAME_TITLE_HEIGHT, FrameInput, window_frame};
+pub use zelazo_behavior::{Date, MONTH_NAMES, Time, WEEKDAY_NAMES, Weekday, days_in_month, is_leap};
 pub use zoom::{ZoomInput, ZoomState, ZoomView, zoom_view};

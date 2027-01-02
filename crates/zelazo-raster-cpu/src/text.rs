@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use rustc_hash::{FxHashMap, FxHasher};
+use rustc_hash::FxHasher;
 use vello_cpu::{Pixmap, peniko::Fill};
 use zelazo_ir::{TextDecoration, TextPlacement};
 use zelazo_layout::Rect;
@@ -18,18 +18,21 @@ use zelazo_theme::{Color as ThemeColor, TextCoverage, TextRaster, Typography};
 use crate::{
     boxes::fill,
     coverage::{CoverageRaster, RasterPath},
+    media::pixmap_bytes,
     outlines::Shape,
     paths::srgb,
     pictures::{glyph_image, picture_origin},
     pixel::{new_pixmap, pixmap_from_bytes, premultiply_channel},
+    recent::{Limits, Recent},
     renderer::{CpuRenderer, Pass, Surface},
     text_bars::text_bars,
     text_runs::{Placed, too_big},
 };
 
-/// Passes an unused picture survives, and the bytes above which all are dropped.
-const KEEP_PASSES: u64 = 64;
-const MAX_BYTES: usize = 32 << 20;
+const LIMITS: Limits = Limits {
+    passes: Some(64),
+    bytes: 32 << 20,
+};
 /// Pixels of margin around an outline's box so anti-aliasing is never cut.
 const MARGIN: i32 = 1;
 /// Largest side of a glyph picture; a bigger glyph is drawn as a plain fill.
@@ -37,43 +40,34 @@ const MAX_SIDE: i32 = 512;
 
 type SpriteKey = (u64, u32, u32, u32, u32, u32, TextRaster, [u8; 4]);
 
-struct Sprite {
-    pixmap: Arc<Pixmap>,
-    left: i32,
-    top: i32,
-    used: u64,
+/// The picture of a glyph and its offset from the whole pixel it is placed from.
+type Sprite = (Arc<Pixmap>, i32, i32);
+
+pub(crate) struct Sprites {
+    kept: Recent<SpriteKey, Option<Sprite>>,
+    raster: CoverageRaster,
 }
 
-#[derive(Default)]
-pub(crate) struct Sprites {
-    kept: FxHashMap<SpriteKey, Option<Sprite>>,
-    bytes: usize,
-    pass: u64,
-    raster: CoverageRaster,
+impl Default for Sprites {
+    fn default() -> Self {
+        Self {
+            kept: Recent::new(LIMITS),
+            raster: CoverageRaster::default(),
+        }
+    }
 }
 
 impl Sprites {
     pub(crate) fn next_pass(&mut self) {
-        self.pass += 1;
-        if self.pass.is_multiple_of(KEEP_PASSES) {
-            let oldest = self.pass - KEEP_PASSES;
-            self.kept
-                .retain(|_, sprite| sprite.as_ref().is_none_or(|sprite| sprite.used >= oldest));
-            self.bytes = self.kept.values().flatten().map(|sprite| bytes(&sprite.pixmap)).sum();
-        }
+        self.kept.next_pass();
     }
 
-    fn get(&mut self, key: SpriteKey, path: &RasterPath, fraction: (f32, f32)) -> Option<(Arc<Pixmap>, i32, i32)> {
+    fn get(&mut self, key: SpriteKey, path: &RasterPath, fraction: (f32, f32)) -> Option<Sprite> {
         self.kept_or(key, |sprites| sprites.make(path, fraction, key.6.coverage, key.7))
     }
 
     /// The picture a font has of a glyph, placed from whole pixels, the parts of it in the text's color in `color`.
-    fn picture(
-        &mut self,
-        face: &FontFace,
-        (glyph, size): (u32, f32),
-        color: [u8; 4],
-    ) -> Option<(Arc<Pixmap>, i32, i32)> {
+    fn picture(&mut self, face: &FontFace, (glyph, size): (u32, f32), color: [u8; 4]) -> Option<Sprite> {
         let key = (
             face.id,
             face.index,
@@ -84,7 +78,7 @@ impl Sprites {
             TextRaster::PLAIN,
             color,
         );
-        self.kept_or(key, |sprites| {
+        self.kept_or(key, |_| {
             let [r, g, b, alpha] = color;
             let mut image = glyph_image(face, glyph, size, [r, g, b])?;
             if alpha < u8::MAX {
@@ -92,33 +86,19 @@ impl Sprites {
                     *channel = premultiply_channel(*channel, alpha);
                 }
             }
-            Some(Sprite {
-                pixmap: Arc::new(pixmap_from_bytes(image.width, image.height, &image.pixels)?),
-                left: image.left,
-                top: image.top,
-                used: sprites.pass,
-            })
+            let pixmap = pixmap_from_bytes(image.width, image.height, &image.pixels)?;
+            Some((Arc::new(pixmap), image.left, image.top))
         })
     }
 
-    fn kept_or(
-        &mut self,
-        key: SpriteKey,
-        make: impl FnOnce(&mut Self) -> Option<Sprite>,
-    ) -> Option<(Arc<Pixmap>, i32, i32)> {
-        let pass = self.pass;
-        if !self.kept.contains_key(&key) {
-            if self.bytes > MAX_BYTES {
-                self.kept.clear();
-                self.bytes = 0;
-            }
-            let made = make(self);
-            self.bytes += made.as_ref().map_or(0, |sprite| bytes(&sprite.pixmap));
-            self.kept.insert(key, made);
+    fn kept_or(&mut self, key: SpriteKey, make: impl FnOnce(&mut Self) -> Option<Sprite>) -> Option<Sprite> {
+        if let Some(kept) = self.kept.get(&key) {
+            return kept.clone();
         }
-        let sprite = self.kept.get_mut(&key)?.as_mut()?;
-        sprite.used = pass;
-        Some((Arc::clone(&sprite.pixmap), sprite.left, sprite.top))
+        let made = make(self);
+        let bytes = made.as_ref().map_or(0, |(pixmap, ..)| pixmap_bytes(pixmap));
+        self.kept.insert(key, made.clone(), bytes);
+        made
     }
 
     fn make(&mut self, path: &RasterPath, (fx, fy): (f32, f32), curve: TextCoverage, color: [u8; 4]) -> Option<Sprite> {
@@ -151,17 +131,8 @@ impl Sprites {
             ];
         }
         pixmap.recompute_may_have_transparency();
-        Some(Sprite {
-            pixmap: Arc::new(pixmap),
-            left,
-            top,
-            used: self.pass,
-        })
+        Some((Arc::new(pixmap), left, top))
     }
-}
-
-fn bytes(pixmap: &Pixmap) -> usize {
-    pixmap.data_as_u8_slice().len()
 }
 
 impl CpuRenderer {
@@ -181,20 +152,18 @@ impl CpuRenderer {
         let (whole_x, whole_y) = (rect.x.floor(), rect.y.floor());
         let key = run_key(shaped, (rect.x - whole_x, rect.y - whole_y), raster, (color, spans));
         let drawn = if let Some(known) = self.runs.get(key) {
-            known.map(|run| (Arc::clone(&run.pixmap), run.left, run.top, run.glyphs))
+            known
         } else {
             let glyphs = self.placed_glyphs(shaped, (rect, (whole_x, whole_y)), raster, (color, spans), pass);
-            self.runs
-                .insert(key, glyphs)
-                .map(|run| (Arc::clone(&run.pixmap), run.left, run.top, run.glyphs))
+            self.runs.insert(key, glyphs)
         };
-        let Some((pixmap, left, top, glyphs)) = drawn else {
+        let Some(run) = drawn else {
             return false;
         };
-        pass.stats.glyphs += glyphs;
+        pass.stats.glyphs += run.glyphs;
         surface
             .canvas
-            .draw_glyph_pixels(&pixmap, (whole_x as i32 + left, whole_y as i32 + top));
+            .draw_glyph_pixels(&run.pixmap, (whole_x as i32 + run.left, whole_y as i32 + run.top));
         true
     }
 

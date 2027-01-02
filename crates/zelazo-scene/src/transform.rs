@@ -269,7 +269,7 @@ impl Op {
             } => Self::Image {
                 rect: t.rect(*at),
                 source: source.clone(),
-                fit: *fit,
+                fit: fit.scaled(factor),
                 tint: *tint,
                 sampling: *sampling,
             },
@@ -282,7 +282,7 @@ impl Op {
             } => Self::Video {
                 rect: t.rect(*at),
                 source: source.clone(),
-                fit: *fit,
+                fit: fit.scaled(factor),
                 tint: *tint,
                 sampling: *sampling,
             },

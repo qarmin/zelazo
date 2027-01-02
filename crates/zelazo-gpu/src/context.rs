@@ -5,6 +5,7 @@ use zelazo_video::RenderDevice;
 
 use crate::{
     error::{Attempt, GpuError},
+    fault::Fault,
     native::WgpuDevice,
 };
 
@@ -19,16 +20,25 @@ fn software_only() -> bool {
 /// The backends a window tries, in order, with whether the try asks for a software adapter. `WGPU_BACKEND` replaces
 /// the list with what it names, as wgpu itself would; `ZELAZO_GPU_SOFTWARE=1` keeps only the software tries.
 pub fn window_plan() -> Vec<(String, wgpu::Backends, bool)> {
-    let plan = full_plan();
     if software_only() {
-        return plan
+        return software_plan()
             .into_iter()
-            .map(|(name, backends, _)| (format!("{name}, software only ({SOFTWARE_VARIABLE}=1)"), backends, true))
-            .rev()
-            .take(1)
+            .map(|(name, backends, software)| {
+                let name = format!("{name}, software only ({SOFTWARE_VARIABLE}=1)");
+                (name, backends, software)
+            })
             .collect();
     }
-    plan
+    full_plan()
+}
+
+/// Only the software adapter, for a window whose graphics card failed.
+pub fn software_plan() -> Vec<(String, wgpu::Backends, bool)> {
+    let widest = full_plan().pop();
+    widest
+        .map(|(name, backends, _)| (name, backends, true))
+        .into_iter()
+        .collect()
 }
 
 fn full_plan() -> Vec<(String, wgpu::Backends, bool)> {
@@ -81,6 +91,7 @@ pub struct Gpu {
     pub adapter: Adapter,
     pub device: Device,
     pub queue: Queue,
+    fault: Fault,
 }
 
 impl Gpu {
@@ -152,6 +163,7 @@ impl Gpu {
             };
             match found {
                 Ok((gpu, surface)) => {
+                    gpu.fault.watch(&gpu.device);
                     attempts.push(Attempt {
                         backend: name.clone(),
                         outcome: Ok(gpu.describe()),
@@ -194,12 +206,28 @@ impl Gpu {
             adapter,
             device,
             queue,
+            fault: Fault::default(),
         })
+    }
+
+    /// What went wrong on the device of a window since this was asked last: the device is lost, or refused something.
+    /// Without a window wgpu's own handler is in place, which panics, so a test hears of it.
+    pub fn take_fault(&self) -> Option<GpuError> {
+        self.fault.take()
+    }
+
+    /// Whether the device can draw a picture of this size.
+    pub fn fits(&self, (width, height): (u32, u32)) -> Result<(), GpuError> {
+        let limit = self.device.limits().max_texture_dimension_2d;
+        if width.max(height) > limit {
+            return Err(GpuError::TooLarge { width, height, limit });
+        }
+        Ok(())
     }
 
     /// Why a window drawn by this adapter would show nothing, when that is known. Vivante's EGL on Wayland
     /// (i.MX6 GC2000+) never attaches a buffer for the single-buffered window surface wgpu's GL backend makes
-    /// (`EXTERNAL_DEPS.md` WG-5).
+    /// (`EXTERNAL_DEPS.md` wgpu).
     pub fn blank_window(&self) -> Option<&'static str> {
         let info = self.adapter.get_info();
         (info.backend == wgpu::Backend::Gl && info.name.to_ascii_lowercase().contains("vivante"))

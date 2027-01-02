@@ -26,7 +26,7 @@ pub fn dialog<Msg>(cx: &ViewCx, key: &str, title: &str, body: impl IntoIterator<
 }
 
 /// A [`dialog`] whose card is `width` wide, for a body that does not fit in [`DIALOG_WIDTH`] (a row of radio buttons, a
-/// form with a long label). In a narrower window the card is as wide as the window.
+/// form with a long label), wider as the user's larger text is. In a narrower window the card is as wide as the window.
 pub fn dialog_with_width<Msg>(
     cx: &ViewCx,
     key: &str,
@@ -44,7 +44,7 @@ pub fn dialog_with_width<Msg>(
             gap: cx.space(Space::Md),
             padding: Edges::all(cx.space(Space::Lg)),
             size: Size {
-                width: Dimension::Px(width),
+                width: Dimension::Px(cx.beside_text(width)),
                 height: Dimension::Auto,
             },
             max_size: Size {
@@ -212,16 +212,52 @@ pub fn dialog_buttons<Msg: Clone>(
     order: Option<ButtonOrder>,
     buttons: impl IntoIterator<Item = (DialogButton, Msg)>,
 ) -> Element<Msg> {
-    dialog_buttons_labeled(cx, key, order, buttons, |which| which.label().to_owned())
+    dialog_buttons_labeled(cx, key, order, buttons, DialogButton::label)
 }
 
-/// [`dialog_buttons`] with the labels from `label` (a translation catalog) instead of the English ones.
-pub fn dialog_buttons_labeled<Msg: Clone>(
+/// What a button of [`dialog_buttons_labeled`] says; a string is one without an access key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DialogLabel {
+    text: String,
+    access_key: Option<char>,
+}
+
+impl DialogLabel {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            access_key: None,
+        }
+    }
+
+    /// The letter that presses the button with Alt and is underlined in the label (`Element::access_key`).
+    #[must_use]
+    pub fn access_key(mut self, letter: impl Into<Option<char>>) -> Self {
+        self.access_key = letter.into();
+        self
+    }
+}
+
+impl From<String> for DialogLabel {
+    fn from(text: String) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<&str> for DialogLabel {
+    fn from(text: &str) -> Self {
+        Self::new(text)
+    }
+}
+
+/// [`dialog_buttons`] with the labels from `label` (a translation catalog) instead of the English ones, a string or a
+/// [`DialogLabel`] with the letter of the button.
+pub fn dialog_buttons_labeled<Msg: Clone, Label: Into<DialogLabel>>(
     cx: &ViewCx,
     key: &str,
     order: Option<ButtonOrder>,
     buttons: impl IntoIterator<Item = (DialogButton, Msg)>,
-    label: impl Fn(DialogButton) -> String,
+    label: impl Fn(DialogButton) -> Label,
 ) -> Element<Msg> {
     let order = order.unwrap_or_else(ButtonOrder::of_this_system);
     let mut buttons: Vec<_> = buttons.into_iter().collect();
@@ -239,13 +275,15 @@ pub fn dialog_buttons_labeled<Msg: Clone>(
             ..LayoutStyle::default()
         })
         .with_children(buttons.into_iter().map(|(which, msg)| {
+            let label: DialogLabel = label(which).into();
             let button = button(
                 cx,
                 NodeKey::joined(key, &format!("-{}", which.id())).as_str(),
-                label(which),
+                label.text,
             )
             .kind(which.kind())
-            .on_press(msg);
+            .on_press(msg)
+            .access_key(label.access_key);
             if which == DialogButton::Discard {
                 button.destructive()
             } else if Some(which) == default {
@@ -258,7 +296,7 @@ pub fn dialog_buttons_labeled<Msg: Clone>(
 
 #[cfg(test)]
 mod tests {
-    use zelazo_ir::Layer;
+    use zelazo_ir::{Layer, NodeMark};
 
     use super::*;
     use crate::text::muted;
@@ -267,7 +305,12 @@ mod tests {
     fn only_the_button_that_throws_work_away_is_marked_destructive() {
         let buttons = [(DialogButton::Discard, 0u8), (DialogButton::Cancel, 1)];
         let row = dialog_buttons(&ViewCx::default(), "d", Some(ButtonOrder::AffirmativeLast), buttons).build();
-        let marked: Vec<bool> = row.node.children.iter().map(|button| button.destructive).collect();
+        let marked: Vec<bool> = row
+            .node
+            .children
+            .iter()
+            .map(|button| button.marks.contains(NodeMark::Destructive))
+            .collect();
         assert_eq!(marked, [true, false]);
     }
 

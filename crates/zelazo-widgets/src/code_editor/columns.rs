@@ -165,6 +165,22 @@ pub(super) fn is_on_text(frame: Frame, (rows, offsets): (&Rows, &LineOffsets), (
     text_x(frame, x) <= row_width(offsets.get(&line), inside, usize::MAX)
 }
 
+/// Whether a point given as for `text_position` lies on the letters between two places of the text, at `position`.
+pub(super) fn is_on_part(
+    frame: Frame,
+    map: (&Rows, &LineOffsets),
+    (point, position): ((f32, f32), TextPosition),
+    part: &Range<TextPosition>,
+) -> bool {
+    let in_text = point.0 >= BORDER + frame.left && is_on_text(frame, map, point);
+    let x = text_x(frame, point.0);
+    let edge = |at: TextPosition| place(map.1.get(&at.line), at.column).1;
+    in_text
+        && (part.start..=part.end).contains(&position)
+        && (position != part.start || x >= edge(part.start))
+        && (position != part.end || x < edge(part.end))
+}
+
 /// The text position under a point given relative to the editor's corner; the nearest column boundary wins, and a
 /// point left of the text or above it is the first column or line. Past the end is clamped when it is applied.
 pub(super) fn text_position(frame: Frame, (rows, offsets): (&Rows, &LineOffsets), (x, y): (f32, f32)) -> TextPosition {

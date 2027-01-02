@@ -54,6 +54,9 @@ impl<A: App> Session<A> {
         if let Some(zoom) = request.pointer("/params/zoom").and_then(Value::as_f64) {
             self.set_zoom(zoom as f32);
         }
+        if let Some(on) = request.pointer("/params/high_contrast").and_then(Value::as_bool) {
+            self.harness_mut().set_high_contrast(on);
+        }
         if let Some(reduced) = request.pointer("/params/reduced_motion").and_then(Value::as_bool) {
             self.harness_mut().set_reduced_motion(reduced);
         }
@@ -147,6 +150,7 @@ impl<A: App> Session<A> {
             fields.insert("system_scheme".to_owned(), scheme);
             let accent = harness.runtime().system_accent().map(|color| color.to_string());
             fields.insert("system_accent".to_owned(), accent.into());
+            fields.insert("high_contrast".to_owned(), harness.runtime().high_contrast().into());
             fields.insert("reduced_motion".to_owned(), harness.runtime().reduced_motion().into());
             fields.insert("text_scale".to_owned(), harness.runtime().text_scale().get().into());
             fields.insert("direction".to_owned(), serde_json::json!(harness.runtime().direction()));
@@ -171,7 +175,7 @@ impl<A: App> Session<A> {
     pub(super) fn publish_stats(&mut self) {
         let mut stats = self.counters.clone();
         stats.debug_overlay = self.debug_overlay;
-        stats.caret_blink = self.blink.enabled;
+        stats.caret_blink = self.caret_blink();
         stats.clock_frozen = self.clock_frozen;
         stats.still = self.server.harness().runtime().is_still();
         stats.system_fonts |= self.server.harness().loaded_system_fonts();

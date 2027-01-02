@@ -10,7 +10,6 @@ use zelazo_app::App;
 use zelazo_test::FRAME_BUDGET_US;
 
 use super::{Handler, ShellEvent};
-use crate::preferences::Preference;
 
 impl<A: App> Handler<A> {
     pub(super) fn this_window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
@@ -21,13 +20,20 @@ impl<A: App> Handler<A> {
         }
         self.cursor_deferred = cfg!(target_family = "wasm")
             && matches!(event, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. });
+        let alt_tapped = self.ends_lone_alt(&event);
         match event {
             WindowEvent::CloseRequested => {
-                self.close_as_asked(event_loop);
+                if !self.is_stray_close() {
+                    self.close_as_asked(event_loop);
+                }
             }
             WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
                 self.warn_if_resized(size.width, size.height);
-                if let Some(Err(error)) = self.gfx.as_mut().map(|gfx| gfx.resize(size.width, size.height)) {
+                let resized = self
+                    .gfx
+                    .as_mut()
+                    .map_or(Ok(()), |gfx| gfx.resize(size.width, size.height));
+                if let Err(error) = resized.or_else(|error| self.recover(error)) {
                     self.fail(event_loop, error);
                 }
                 self.session.resized(size.width, size.height);
@@ -40,6 +46,12 @@ impl<A: App> Handler<A> {
             }
             WindowEvent::Focused(focused) => {
                 self.session.set_window_focused(focused);
+                // Windows tells its settings to no window of winit; the user comes back from changing one.
+                #[cfg(windows)]
+                if focused {
+                    crate::preferences::read_now(|preference| self.session.prefer(preference));
+                }
+                self.follow_composition();
                 self.check_minimized();
             }
             WindowEvent::Occluded(occluded) => self.set_occluded(occluded),
@@ -80,6 +92,9 @@ impl<A: App> Handler<A> {
                 return;
             }
             other => self.input(other),
+        }
+        if alt_tapped {
+            self.session.alt_tapped();
         }
         self.request_frame_if_needed();
     }
@@ -157,18 +172,7 @@ impl<A: App> Handler<A> {
                 self.session.harness_mut().code_changed();
                 self.stale = true;
             }
-            ShellEvent::Preference(Preference::Scheme(scheme)) => self.session.harness_mut().set_system_scheme(scheme),
-            ShellEvent::Preference(Preference::Accent(accent)) => self.session.harness_mut().set_system_accent(accent),
-            ShellEvent::Preference(Preference::ReducedMotion(reduced)) => {
-                if crate::preferences::forced_reduced_motion().is_none() {
-                    self.session.harness_mut().set_reduced_motion(reduced);
-                }
-            }
-            ShellEvent::Preference(Preference::TextScale(scale)) => {
-                if crate::preferences::forced_text_scale().is_none() {
-                    self.session.harness_mut().set_text_scale(scale);
-                }
-            }
+            ShellEvent::Preference(preference) => self.session.prefer(preference),
             ShellEvent::Tray(press) => self.tray_pressed(&press),
             ShellEvent::ThemeFile(reloaded) => match *reloaded {
                 Ok(choice) => self.session.harness_mut().set_theme_choice(choice),
@@ -194,21 +198,28 @@ impl<A: App> Handler<A> {
             ShellEvent::SoftText(event) => self.soft_text_event(event),
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(super::web_input::WebText::Preedit(text, cursor)) => {
-                self.session.ime_preedit(&text, cursor)
+                self.session.ime_preedit(&text, cursor);
+                self.ime_composing = self.composing();
             }
             #[cfg(target_family = "wasm")]
             ShellEvent::WebText(super::web_input::WebText::Commit(text)) => self.session.ime_commit(&text),
             ShellEvent::Request(line, answer) => {
                 self.take_request(&line, answer);
             }
-            ShellEvent::Frame(_, report) => {
+            ShellEvent::Frame(_, painter, _)
+                if self.gfx.as_ref().is_some_and(|gfx| gfx.reporter.painter != painter) => {}
+            ShellEvent::Frame(_, _, report) => {
                 if let Some(gfx) = &mut self.gfx {
                     gfx.link.reported();
                 }
                 self.release_timers();
                 match report {
                     Ok(report) => self.finish(report),
-                    Err(error) => self.fail(event_loop, error.into()),
+                    Err(error) => {
+                        if let Err(error) = self.recover(error.into()) {
+                            self.fail(event_loop, error);
+                        }
+                    }
                 }
                 // Due timers go now: a window that owes the next frame at once (a video playing) would hold them
                 // again before the loop gets to them, and they would never come.

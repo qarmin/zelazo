@@ -5,8 +5,10 @@ use std::ops::Range;
 use zelazo_behavior::{MultiSelection, SelectStep};
 use zelazo_ir::NodeKey;
 
+use crate::row_drop::RowDrop;
+
 /// How far the pointer goes from the press before the rows come along: a hand that shakes still clicks.
-const SLOP: f32 = 4.0;
+pub(crate) const SLOP: f32 = 4.0;
 /// How far outside of the list the pointer still points between its rows; further away they stay where they were.
 const REACH: f32 = 40.0;
 
@@ -82,8 +84,8 @@ pub struct CarryMove(pub(crate) CarryStep);
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum CarryStep {
-    /// A press on one of several selected rows, which may begin to carry them all.
-    Hold(usize),
+    /// A press on a selected row, which may begin to carry all of them, and what it does if it does not.
+    Hold(SelectStep),
     LetGo,
     Drag {
         at: (f32, f32),
@@ -106,6 +108,9 @@ pub(crate) enum CarryStep {
         from: NodeKey,
         gap: usize,
     },
+    /// Something an item, or the list as a whole, would take is over it.
+    OverItem,
+    DroppedOn(RowDrop),
 }
 
 /// What [`CarryState::apply`] asks for.
@@ -115,11 +120,12 @@ pub(crate) enum Carried {
     Select(SelectStep),
     Rows(RowsMoved),
     Dropped { from: NodeKey, before: usize },
+    DroppedOn(RowDrop),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct CarryState {
-    held: Option<usize>,
+    held: Option<SelectStep>,
     drag: Option<Drag>,
     gap: Option<usize>,
 }
@@ -136,10 +142,10 @@ struct Drag {
 impl CarryState {
     pub(crate) fn apply(&mut self, step: CarryStep, chosen: &MultiSelection) -> Carried {
         match step {
-            CarryStep::Hold(row) => self.held = Some(row),
+            CarryStep::Hold(step) => self.held = Some(step),
             CarryStep::LetGo => {
-                if let Some(row) = self.held.take() {
-                    return Carried::Select(SelectStep::Only(row));
+                if let Some(step) = self.held.take() {
+                    return Carried::Select(step);
                 }
             }
             CarryStep::Drag { at, from, gap, count } => {
@@ -170,6 +176,8 @@ impl CarryState {
             CarryStep::GiveUp => *self = Self::default(),
             CarryStep::Nudge { down, count } => return nudged(chosen, down, count),
             CarryStep::Offer(gap) => self.gap = Some(gap),
+            CarryStep::OverItem => {}
+            CarryStep::DroppedOn(drop) => return Carried::DroppedOn(drop),
             CarryStep::OfferLeft => self.gap = None,
             CarryStep::Dropped { from, gap } => {
                 self.gap = None;

@@ -12,6 +12,7 @@ use crate::{
     render::Rendered,
     reveal::{Reveal, next_step},
     selector::Selector,
+    turning::Turned,
     undo::EditKind,
 };
 
@@ -57,6 +58,7 @@ impl HarnessCore {
     pub fn type_text(&mut self, selector: impl Into<Selector>, text: &str) -> Result<(), HarnessError> {
         let key = self.resolve(selector)?;
         if self.runtime.ui().focus.as_ref() != Some(&key) {
+            self.ime_finish_before(&key)?;
             self.runtime.focus(&key)?;
         }
         self.type_into(&key, text)
@@ -71,6 +73,7 @@ impl HarnessCore {
         match value.into() {
             Value::Number(number) => self.dispatch(&key, &EventData::SetValue(number)).map(drop),
             Value::Text(text) => {
+                self.ime_finish_before(&key)?;
                 self.runtime.focus(&key)?;
                 self.edit_text(&key, EditKind::Other, |field| {
                     field.select_all();
@@ -86,6 +89,7 @@ impl HarnessCore {
     pub(crate) fn type_into(&mut self, key: &NodeKey, text: &str) -> Result<(), HarnessError> {
         if self.runtime.handles(key, EventKind::Text) {
             self.dirty.add(Reason::Keyboard);
+            self.show_caret(key);
             self.dispatch(key, &EventData::Text(text.to_owned()))?;
             return Ok(());
         }
@@ -146,6 +150,7 @@ impl HarnessCore {
             self.text_history.record(key, &before, &field, kind);
         }
         self.runtime.ui_mut().set_caret(key, field.caret(), field.anchor());
+        self.show_caret(key);
         self.dirty.add(Reason::Keyboard);
         if changed {
             self.runtime.ui_mut().typed_in = Some(key.clone());
@@ -154,9 +159,11 @@ impl HarnessCore {
         Ok(changed)
     }
 
-    pub fn press_key(&mut self, key: Key, modifiers: Modifiers) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
-        self.ensure_shown()?;
-        self.held_modifiers = modifiers;
+    pub(crate) fn press_read_key(
+        &mut self,
+        key: Key,
+        modifiers: Modifiers,
+    ) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         self.close_hints(Reason::Keyboard);
         if let Some(taken_back) = self.key_takes_drag_back(key) {
             return Ok(taken_back);
@@ -182,6 +189,10 @@ impl HarnessCore {
             self.key_presses.press(key, focus);
             self.runtime.focus(&item)?;
             return Ok(KeyOutcome::FocusMoved(item));
+        }
+        let selects_all = modifiers.ctrl && key == Key::Char('a');
+        if let Some(focus) = focus.as_ref().filter(|_| !selects_all) {
+            self.watch_caret(focus);
         }
         if let Some((target, message)) = self.key_handled_by_focused(key, modifiers)? {
             if focus.as_ref() == Some(&target) && self.is_on_title() {
@@ -234,7 +245,11 @@ impl HarnessCore {
             | Key::Escape
             | Key::Insert
             | Key::PrintScreen
+            | Key::Alt
             | Key::F(_) => Ok(KeyOutcome::Ignored),
+            Key::Backspace | Key::Delete if modifiers.ctrl && modifiers.shift => {
+                self.delete_to_edge(key == Key::Delete)
+            }
             Key::Left | Key::Right | Key::Home | Key::End | Key::Backspace | Key::Delete => {
                 self.edit_key(key, modifiers)
             }
@@ -363,6 +378,7 @@ impl HarnessCore {
             self.ensure_frame()?;
             self.dirty.add(Reason::Keyboard);
         }
+        self.ime_finish()?;
         let place = self.runtime.ui().focus_place();
         let target = next_focus(self.runtime.node(), place.as_ref(), direction);
         match target {
@@ -459,7 +475,12 @@ impl HarnessCore {
             Key::Delete if !word => EditKind::Delete,
             _ => EditKind::Other,
         };
+        let (key, turned) = match self.step_in_turning(&focus, key, modifiers)? {
+            Turned::Caret(at) => (key, Some(at)),
+            Turned::Key(key) => (key, None),
+        };
         let changed = self.edit_text(&focus, kind, |field| match key {
+            Key::Left | Key::Right if let Some(at) = turned => no_edit(field, |f| f.set_caret(at, extend)),
             Key::Left if word => no_edit(field, |f| f.move_word_left(extend)),
             Key::Left => no_edit(field, |f| f.move_left(extend)),
             Key::Right if word => no_edit(field, |f| f.move_word_right(extend)),
@@ -474,6 +495,9 @@ impl HarnessCore {
             Key::Char(character) if !word => field.insert(&character.to_string()),
             _ => false,
         })?;
+        if word && key == Key::Char('a') {
+            self.runtime.ui_mut().selected_all = Some(focus);
+        }
         Ok(if changed {
             KeyOutcome::Edited
         } else {

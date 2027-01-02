@@ -1,6 +1,6 @@
 use std::fmt;
 
-/// A day of the proleptic Gregorian calendar, for the date picker; no time, no zone.
+/// A day of the proleptic Gregorian calendar; no time, no zone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Date {
     pub year: i32,

@@ -45,7 +45,7 @@ fn render(op: Op) -> Frame {
 }
 
 /// Levels of difference from the background below which a pixel is not ink: `vello_cpu` leaks a level or two of coverage
-/// past an outline (`EXTERNAL_DEPS.md` VC-14).
+/// past an outline (`EXTERNAL_DEPS.md` `vello_cpu`).
 const FAINT: u8 = 8;
 
 fn inked(frame: &Frame, rows: std::ops::Range<u32>) -> Vec<u32> {

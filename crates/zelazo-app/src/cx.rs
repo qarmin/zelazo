@@ -8,7 +8,7 @@ use std::{
 };
 
 use rustc_hash::FxHashSet;
-use zelazo_ir::{InputMode, Node, NodeKey, Room, Size, TextAlign, WritingDirection};
+use zelazo_ir::{InputMode, Node, NodeKey, Room, Size, TextAlign, TextPlacement, WritingDirection};
 use zelazo_theme::{Color, ControlSizes, Theme, Typography};
 
 mod apart;
@@ -47,6 +47,9 @@ pub trait TextMetrics: Send + Sync {
     /// `direction` is that of the area the text is painted in, here and below.
     fn caret_offsets(&self, text: &str, typography: &Typography, direction: WritingDirection) -> Arc<[f32]>;
 
+    /// The direction the lines of `text` run in: that of its first letter in an area from the left.
+    fn base_direction(&self, text: &str, direction: WritingDirection) -> WritingDirection;
+
     /// Where a caret stands in `text` wrapped at `width`: `chars + 1` places, each `(x, line)`. `None` from metrics
     /// that cannot wrap.
     fn wrapped_carets(
@@ -74,15 +77,20 @@ pub trait TextMetrics: Send + Sync {
         None
     }
 
-    /// Where `parts` (byte ranges) of `text` stand in a text node `width` wide that breaks words: for each piece of a line
-    /// a part covers, which part it is and its left, top, right and bottom edge. `None` from metrics that do not know.
+    /// Where `parts` (byte ranges) of `text` stand in a text node `width` wide that is set so: for each piece of a line a
+    /// part covers, which part it is and its left, top, right and bottom edge. `None` from metrics that do not know.
     fn part_boxes(
         &self,
         _text: &str,
         _typography: &Typography,
         _parts: &[Range<u32>],
-        _placed: (f32, TextAlign, WritingDirection),
+        _placed: (f32, TextPlacement),
     ) -> Option<Vec<(usize, [f32; 4])>> {
+        None
+    }
+
+    /// Whether the fonts have every character of `text` (see `ViewCx::can_draw`). `None` from metrics that do not know.
+    fn can_draw(&self, _text: &str) -> Option<bool> {
         None
     }
 
@@ -183,6 +191,8 @@ pub struct ViewCx {
     pan_read: Arc<AtomicBool>,
     text: Arc<BTreeMap<NodeKey, TextCursor>>,
     typed_in: Option<NodeKey>,
+    selected_all: Option<NodeKey>,
+    text_drop: Option<(NodeKey, usize)>,
     composition: Option<Composition>,
     /// Only what changes of the focus and the carets of the nodes in it builds the view again.
     focus_read: Arc<Mutex<focus::FocusRead>>,
@@ -255,6 +265,8 @@ impl ViewCx {
             pan_read: Arc::default(),
             text: Arc::default(),
             typed_in: None,
+            selected_all: None,
+            text_drop: None,
             composition: None,
             focus_read: Arc::default(),
             hover: None,
@@ -302,6 +314,8 @@ impl ViewCx {
             keyboard_pan: ui.keyboard_pan,
             text: Arc::new(ui.text.clone()),
             typed_in: ui.typed_in.clone(),
+            selected_all: ui.selected_all.clone(),
+            text_drop: ui.text_drop.clone(),
             composition: ui.composition.clone(),
             hover: ui.hover.clone(),
             pressed: ui.pressed.clone(),

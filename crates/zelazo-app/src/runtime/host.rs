@@ -25,6 +25,12 @@ impl<A: App> Runtime<A> {
         true
     }
 
+    /// The system is short of memory (see [`App::memory_low`]). Returns whether the application took notice.
+    pub fn memory_low(&mut self) -> bool {
+        let told = self.app.memory_low();
+        told.map(|msg| self.send(msg)).is_some()
+    }
+
     /// Tells the runtime what the system covers at the edges of the main window, in units of layout (see
     /// [`crate::ViewCx::safe_area`]). A view that read it is built again. Returns whether anything changed.
     pub fn set_safe_area(&mut self, area: zelazo_ir::Edges<f32>) -> bool {

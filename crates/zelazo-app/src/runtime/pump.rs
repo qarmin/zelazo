@@ -224,23 +224,23 @@ impl<A: App> Runtime<A> {
             match effect {
                 Effect::CopyToClipboard(text) => self.platform.set_clipboard_text(&text),
                 Effect::ReadClipboard(answer) => {
-                    let text = self.platform.clipboard_text();
-                    self.spawn(ticket, move || answer(text));
+                    let text = self.platform.read_clipboard_text();
+                    self.spawn(ticket, move || answer(text.wait()));
                 }
                 Effect::SetPrimarySelection(text) => self.platform.set_primary_selection(&text),
                 Effect::ReadPrimarySelection(answer) => {
-                    let text = self.platform.primary_selection();
-                    self.spawn(ticket, move || answer(text));
+                    let text = self.platform.read_primary_selection();
+                    self.spawn(ticket, move || answer(text.wait()));
                 }
                 Effect::CopyFilesToClipboard(files) => self.platform.set_clipboard_files(&files),
                 Effect::CopyDataToClipboard(formats) => self.platform.set_clipboard_data(&formats),
                 Effect::ReadClipboardData(wanted, answer) => {
-                    let data = self.platform.clipboard_data(&wanted);
-                    self.spawn(ticket, move || answer(data));
+                    let data = self.platform.read_clipboard_data(&wanted);
+                    self.spawn(ticket, move || answer(data.wait()));
                 }
                 Effect::ReadClipboardFiles(answer) => {
-                    let files = self.platform.clipboard_files();
-                    self.spawn(ticket, move || answer(files));
+                    let files = self.platform.read_clipboard_files();
+                    self.spawn(ticket, move || answer(files.wait()));
                 }
                 Effect::After { delay_ms, msg, name } => {
                     let clock = TimerClock::Due(self.clock.now_ms().saturating_add(delay_ms));

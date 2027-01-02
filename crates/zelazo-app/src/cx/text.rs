@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
-use zelazo_ir::{NodeKey, TextAlign, TextSpan, Token, WritingDirection, has_right_to_left};
+use zelazo_ir::{NodeKey, TextAlign, TextPlacement, TextSpan, Token, WritingDirection, has_right_to_left};
 
 use super::{TextMetrics, ViewCx};
 use crate::ui::TextCursor;
@@ -34,6 +34,21 @@ impl ViewCx {
     pub fn is_typing_in(&self, key: &str) -> bool {
         let key = self.asks_focus_of(key);
         self.typed_in.as_ref() == Some(&key)
+    }
+
+    /// Whether the whole text of the field with this key was just selected by Ctrl+A: the caret is at its end then, but
+    /// what the user sees of a long text stays where it is.
+    pub fn is_all_selected(&self, key: &str) -> bool {
+        let key = self.asks_focus_of(key);
+        self.selected_all.as_ref() == Some(&key)
+    }
+
+    /// The byte of the value of the text field with this key where selected text that is dragged over the field would go,
+    /// whether or not it has the focus: a field marks the place.
+    pub fn text_drop(&self, key: &str) -> Option<usize> {
+        let key = self.asks_focus_of(key);
+        let (field, at) = self.text_drop.as_ref()?;
+        (*field == key).then_some(*at)
     }
 
     /// The selected part of the text field with this key, as a byte range of its value, whether or not it has the
@@ -73,6 +88,18 @@ impl ViewCx {
         let metrics = self.text_metrics.as_ref()?;
         let typography = self.theme.typography(&Token::from(typography)).ok()?;
         Some(metrics.caret_offsets(text, &typography, self.direction))
+    }
+
+    /// Whether the fonts have every character of `text`, so that it shows no boxes: an application asks it with the name of
+    /// a language in its own script before it offers that language. A window that loads the system's fonts only when a text
+    /// needs them loads them for this answer too. `None` without a text engine.
+    pub fn can_draw(&self, text: &str) -> Option<bool> {
+        self.text_metrics.as_ref()?.can_draw(text)
+    }
+
+    /// The direction the lines of `text` run in here. `None` without a text engine.
+    pub fn base_direction(&self, text: &str) -> Option<WritingDirection> {
+        Some(self.text_metrics.as_ref()?.base_direction(text, self.direction))
     }
 
     /// How wide `text` is on one line. `None` as for `caret_offsets`.
@@ -119,22 +146,24 @@ impl ViewCx {
         metrics.wrapped_carets(text, &typography, width, align, self.direction)
     }
 
-    /// Where `parts` of a text stand that a text node `width` wide paints with these `spans` and
-    /// `TextOverflow::BreakWords`: for each piece of a line a part covers, which part it is and its left, top, right and
-    /// bottom edge. What lies over a link in a text or a word to point at is placed by it. `None` as for
-    /// `caret_offsets`.
+    /// Where `parts` of a text stand that a text node `width` wide paints with these `spans`, aligned and cut or broken as
+    /// `placement` says: for each piece of a line a part covers, which part it is and its left, top, right and bottom
+    /// edge. What is left out for an ellipsis has none; the ellipsis belongs to the part it starts to leave out. What lies
+    /// over a link in a text or a word to point at is placed by it. `None` as for `caret_offsets`.
     pub fn part_boxes(
         &self,
         text: &str,
         (typography, spans): (&str, &[TextSpan]),
         parts: &[Range<usize>],
-        (width, align): (f32, TextAlign),
+        (width, placement): (f32, TextPlacement),
     ) -> Option<Vec<(usize, [f32; 4])>> {
         let metrics = self.text_metrics.as_ref()?;
         let mut typography = self.theme.typography(&Token::from(typography)).ok()?;
         self.theme.set_parts(&mut typography, spans, drop);
         let byte = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
         let parts: Vec<Range<u32>> = parts.iter().map(|part| byte(part.start)..byte(part.end)).collect();
-        metrics.part_boxes(text, &typography, &parts, (width, align, self.direction))
+        let direction = placement.direction.or(Some(self.direction));
+        let placement = TextPlacement { direction, ..placement };
+        metrics.part_boxes(text, &typography, &parts, (width, placement))
     }
 }

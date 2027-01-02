@@ -7,7 +7,7 @@ use zelazo_ir::{
 
 use crate::{
     field_look::FieldLook,
-    text_input::{Shown, shown_with_focus, with_selected_letters},
+    text_input::{ALL_SELECTED, Shown, shown_with_focus, with_selected_letters},
 };
 
 const CARET_WIDTH: f32 = 1.0;
@@ -187,11 +187,28 @@ impl TextArea<'_> {
             (Some(shown), Some(width)) => self.marks(shown, &look, (width, line_height)),
             _ => Vec::new(),
         };
+        let drop = self
+            .cx
+            .text_drop(self.key)
+            .zip(wrap_width)
+            .and_then(|(at, width)| {
+                self.marks(&Shown::at(&self.value, at), &look, (width, line_height))
+                    .pop()
+            })
+            .map(|mark| Mark {
+                name: "drop".to_owned(),
+                caret: false,
+                ..mark
+            });
         let reveal = marks.iter().find(|mark| mark.caret).map(|caret| {
             let height = self.cx.viewport(self.key).map_or(look.height, |size| size.height);
             let view = (height - look.padding.top - look.padding.bottom).max(line_height);
+            let y = self.cx.scroll(self.key).y;
+            if self.cx.is_all_selected(self.key) {
+                return (ALL_SELECTED, y);
+            }
             let y = ensure_visible(
-                self.cx.scroll(self.key).y,
+                y,
                 f64::from(caret.top),
                 f64::from(line_height),
                 f64::MAX,
@@ -240,6 +257,7 @@ impl TextArea<'_> {
         children.extend(
             (caret.into_iter().zip([popup])).map(|(mark, popup)| fill(mark, look.caret_color()).with_children(popup)),
         );
+        children.extend(drop.map(|mark| fill(mark, look.caret_color())));
         let field = Element::new(self.key, Role::TextArea)
             .named(self.name)
             .state(State {

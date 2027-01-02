@@ -25,6 +25,7 @@ const LONGEST: usize = 1 << 24;
 /// Letters, digits, single spaces between words and punctuation: such a text is set left to right in one font.
 pub(crate) fn qualifies(text: &str, style: &StyleKey) -> bool {
     style.parts.is_none()
+        && style.features.is_empty()
         && style.advances == TextAdvances::Fractional
         && f32::from_bits(style.letter_spacing) == 0.0
         && matches!(style.family, FamilyKey::Sans | FamilyKey::Mono)

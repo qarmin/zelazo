@@ -10,6 +10,7 @@ use super::{Rows, Table};
 use crate::{
     cell_selection::Cell,
     direction::onward_and_back_keys,
+    held_parents::HeldParents,
     select_steps::{pressed_step, reached_step, select_key},
     table_input::{TableInput, TableSpot},
     table_state::table_key,
@@ -29,6 +30,7 @@ impl Table<'_> {
         let on_row = cursor.filter(|&row| row < count);
         let clock = self.cx.clock().clone();
         let page = (f64::from(self.rows_viewport()) / f64::from(self.rows.row)).floor() as usize;
+        let page = page.saturating_sub(self.held.len());
         let of_cells = self.cell_key_handler();
         move |key, modifiers| {
             if let Some(of_cells) = &of_cells {
@@ -83,6 +85,7 @@ impl Table<'_> {
             from_right: self.content_width_from_right(),
             count: self.count,
             rows: self.rows,
+            held: self.held.clone(),
             scroll,
         }
     }
@@ -96,6 +99,7 @@ impl Table<'_> {
         let many = self.selects_any_number();
         let openers = self.openers(spots.scroll.y);
         let hears_band = self.hears_band();
+        let together = self.carried_together(spots.scroll.y);
         let of_cells = self.cell_press_handler(Arc::clone(&spots));
         Handler::Map(Arc::new(move |data: &EventData| {
             let EventData::PointerDown(press) = data else {
@@ -114,11 +118,17 @@ impl Table<'_> {
                 }
             };
             let x = spots.x(press.x);
+            let held = spots.held.get(row).zip(openers.as_ref());
+            if held.is_some_and(|(parent, openers)| openers.hit_held(parent, x)) {
+                return Some(on_input(TableInput::CloseHeld(row)));
+            }
             if openers.as_ref().is_some_and(|openers| openers.hit(row, x)) {
                 return Some(on_input(TableInput::Toggle(row)));
             }
             Some(on_input(if press.clicks == 2 && !changes_selection {
                 TableInput::Activate(row)
+            } else if let Some(held) = together.held(row, press.modifiers) {
+                TableInput::Carry(held)
             } else if many {
                 TableInput::Choose(pressed_step(row, press.modifiers))
             } else {
@@ -133,13 +143,13 @@ impl Table<'_> {
     /// The row under the pointer and whether a press is down on it, shown with the theme's `-hover` and `-pressed`
     /// colors; the rows themselves do not hear the pointer, the table does.
     pub(super) fn touched_row(&self, scroll_y: f64) -> Option<(usize, Shown)> {
-        if self.disabled || self.cells.is_some() || self.held_band().is_some() {
+        if self.disabled || self.cells.is_some() || self.held_band().is_some() || self.takes_something() {
             return None;
         }
-        let (rows, count) = (self.rows, self.count);
-        let row = self
-            .cx
-            .pointed_part(&self.key, move |_, y| rows.at(y - BORDER_WIDTH, scroll_y, count))?;
+        let (rows, count, held) = (self.rows, self.count, self.held.clone());
+        let row = self.cx.pointed_part(&self.key, move |_, y| {
+            rows.at_or_held(y - BORDER_WIDTH, scroll_y, count, &held)
+        })?;
         let shown = if self.cx.is_pressed(&self.key) {
             Shown::Pressed
         } else {
@@ -158,6 +168,7 @@ pub(super) struct Spots {
     from_right: Option<f32>,
     count: usize,
     rows: Rows,
+    held: HeldParents,
     scroll: ScrollOffset,
 }
 
@@ -174,6 +185,16 @@ impl Spots {
         // Those that stand still come first, and lie over the others.
         let under = |&&(_, start, end): &&(usize, f32, f32)| x >= f64::from(start) && x < f64::from(end);
         self.columns.iter().find(under).map(|&(column, ..)| column)
+    }
+
+    pub(super) fn scroll_y(&self) -> f64 {
+        self.scroll.y
+    }
+
+    /// The row at a height of the table, its border included.
+    pub(super) fn row_at(&self, y: f32) -> Option<usize> {
+        self.rows
+            .at_or_held(y - BORDER_WIDTH, self.scroll.y, self.count, &self.held)
     }
 
     pub(super) fn is_row(&self, y: f32) -> bool {
@@ -212,7 +233,7 @@ impl Spots {
         if y < self.rows.head() {
             return TableSpot::Header(None);
         }
-        match self.rows.at(y, self.scroll.y, self.count) {
+        match self.row_at(press.y) {
             Some(row) => TableSpot::Row(row),
             None => TableSpot::Blank,
         }

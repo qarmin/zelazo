@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use zelazo_ir::{Diagnostic, TextSpan, Token, tokens::typography::BODY};
 
-use crate::{FontFamily, Theme, Typography};
+use crate::{FontFamily, FontFeature, Theme, Typography};
 
 /// The bytes `start..end` of a text set in another face or size than the rest; a later part wins where two overlap.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -18,6 +18,8 @@ pub struct TypePart {
     pub line_height: f32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub italic: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<FontFeature>,
 }
 
 impl Typography {
@@ -115,6 +117,7 @@ impl Theme {
                     size: part.size,
                     weight: part.weight,
                     italic: part.italic,
+                    features: part.features,
                 }),
                 Err(diagnostic) => unknown(diagnostic),
             }

@@ -92,7 +92,7 @@ mod tests {
         std::thread::sleep(EVERY * 2);
         std::fs::write(&path, "format = 1\nname = \"second\"\nextends = \"light\"\n").unwrap();
         let reloaded = heard.recv_timeout(EVERY * 6).unwrap().unwrap();
-        assert_eq!(reloaded.pick(None).name, "second");
+        assert_eq!(reloaded.pick(None, false).name, "second");
         std::fs::write(&path, "format = 1\nname = \"a broken one\"\nextends = \"sepia\"\n").unwrap();
         heard.recv_timeout(EVERY * 6).unwrap().unwrap_err();
         drop(heard);
@@ -114,7 +114,7 @@ mod tests {
             std::thread::sleep(SETTLED / 10);
         }
         let reloaded = heard.recv_timeout(EVERY * 6).unwrap().unwrap();
-        assert_eq!(reloaded.pick(None).name, "slow");
+        assert_eq!(reloaded.pick(None, false).name, "slow");
         assert!(heard.recv_timeout(EVERY * 2).is_err(), "loaded once");
         drop(heard);
         std::fs::remove_dir_all(&folder).unwrap();
@@ -137,7 +137,7 @@ mod tests {
         )
         .unwrap();
         let reloaded = heard.recv_timeout(EVERY * 6).unwrap().unwrap();
-        let theme = reloaded.pick(None);
+        let theme = reloaded.pick(None, false);
         assert_eq!(theme.name, "brand");
         assert_eq!(
             theme.color(&zelazo_ir::tokens::color::ACCENT.into()),

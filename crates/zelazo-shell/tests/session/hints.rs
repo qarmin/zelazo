@@ -40,7 +40,7 @@ fn a_label_shows_its_tooltip_to_a_resting_pointer_until_it_leaves_the_window() {
     session.pointer_moved(at.0, at.1);
     session.paint().unwrap();
     session.set_time(1_400);
-    session.pointer_moved(at.0 + 1.0, at.1);
+    session.pointer_moved(at.0 + 3.0, at.1);
     assert!(!session.needs_frame(), "a move on the way costs no frame");
     session.set_time(1_000 + TOOLTIP_DELAY_MS);
     session.deliver_tasks();

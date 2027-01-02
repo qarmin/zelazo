@@ -1,15 +1,19 @@
 //! The window's input logic without a window: a `Session` is driven the way winit drives it.
 
 mod app;
+mod away;
 mod crossing;
+mod cursor;
 mod faults;
 mod hints;
+mod middle_scroll;
 mod moves;
 mod pick;
 mod pinch;
 mod rows;
 mod spring;
 mod touch;
+mod touchpad;
 mod windows;
 
 use app::{center, click, damaged, session};

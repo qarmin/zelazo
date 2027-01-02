@@ -209,6 +209,7 @@ fn shift_click_and_dragging_select_from_the_anchor() {
     let (from, to) = (point_at(&mut h, 1, 7), point_at(&mut h, 2, 2));
     h.drag(from, to).unwrap();
     assert_eq!(h.app().editor.selected_text(), "line\nth");
+    h.click(start).unwrap();
     h.drag(to, from).unwrap();
     assert_eq!(
         h.app().editor.selected_text(),
@@ -418,4 +419,52 @@ fn the_caret_shows_only_while_the_editor_has_the_focus() {
     h.focus("ed").unwrap();
     assert!(fill(&mut h));
     h.assert_clean();
+}
+
+#[test]
+fn a_triple_click_on_an_empty_line_selects_only_that_line() {
+    let mut h = harness("first\n\nthird\n");
+    for (line, start, end) in [(1, 6, 7), (3, 13, 13)] {
+        let point = point_at(&mut h, line, 0);
+        h.click_times(point, 3).unwrap();
+        let selection = h.app().editor.selections().primary();
+        assert_eq!((selection.start(), selection.end()), (start, end), "line {line}");
+    }
+    h.assert_clean();
+}
+
+#[test]
+fn a_caret_that_only_moves_is_no_step_to_undo() {
+    let mut h = harness("");
+    h.focus("ed").unwrap();
+    for key in [
+        Key::Char('a'),
+        Key::Char('b'),
+        Key::Left,
+        Key::Right,
+        Key::Left,
+        Key::Char('c'),
+    ] {
+        h.key(key).unwrap();
+    }
+    assert_eq!(h.app().editor.text(), "acb");
+    for key in [Key::Home, Key::End, Key::Left] {
+        h.key(key).unwrap();
+    }
+    h.press_key(Key::Char('z'), Modifiers::CTRL).unwrap();
+    assert_eq!(h.app().editor.text(), "ab");
+    h.press_key(Key::Char('z'), Modifiers::CTRL).unwrap();
+    assert_eq!(h.app().editor.text(), "");
+}
+
+#[test]
+fn selecting_all_moves_nothing_out_of_sight() {
+    let lines: Vec<String> = (0..100).map(|line| format!("line {line}")).collect();
+    let mut h = harness(&lines.join("\n"));
+    h.focus("ed").unwrap();
+    h.press_key(Key::Char('a'), Modifiers::CTRL).unwrap();
+    h.rect("ed-line-0").unwrap();
+    h.key(Key::Right).unwrap();
+    assert!(h.rect("ed-line-0").is_err(), "the next key shows the caret");
+    h.rect("ed-line-99").unwrap();
 }

@@ -20,6 +20,13 @@ pub fn image_level(size: (u32, u32), drawn: (f32, f32)) -> u32 {
     (ratio.log2().floor() as u32).min(MAX_LEVEL)
 }
 
+/// Columns and rows of `level` of a picture of `size`.
+pub fn image_level_size((width, height): (u32, u32), level: u32) -> (u32, u32) {
+    (0..level).fold((width, height), |(width, height), _| {
+        (width.div_ceil(2), height.div_ceil(2))
+    })
+}
+
 /// Which level of `frame` a video drawn at `drawn` pixels with linear sampling is sampled from, chosen as for an image
 /// (`VideoFrame::level_rgba8` on the CPU, the YUV pass on the GPU); 0 for frames without levels.
 pub fn video_level(frame: &VideoFrame, drawn: (f32, f32)) -> u32 {
@@ -150,6 +157,8 @@ mod tests {
         assert!(Arc::ptr_eq(&first, &levels.level("a", &base, 1)));
         let last = levels.level("a", &base, 9);
         assert_eq!((last.width, last.height), (1, 1));
+        assert_eq!(image_level_size((4, 2), 1), (2, 1));
+        assert_eq!(image_level_size((4, 2), 9), (1, 1));
         assert!(Arc::ptr_eq(&first, &levels.level("a", &base, 1)));
         assert!(Arc::ptr_eq(&base, &levels.level("a", &base, 0)));
         let replaced = Arc::new((*base).clone());

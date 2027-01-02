@@ -12,6 +12,8 @@ const LINE: f32 = 1.5;
 /// one for each core of a processor. The readings stand at even steps from the left edge to the right one, over
 /// `covers` (the least and the largest reading there can be) or over what they are when it is `None`. It fills the box
 /// it is given (a width, a height, `Element::grow`), whose value for a test and a screen reader is the last reading.
+/// A reading that is missing (NaN) keeps its step and the line goes past it: a chart of the last minute that has only
+/// ten seconds yet begins with the missing ones.
 pub fn sparkline<Msg>(
     key: &str,
     name: impl Into<String>,
@@ -20,12 +22,13 @@ pub fn sparkline<Msg>(
     covers: Option<(f64, f64)>,
 ) -> Element<Msg> {
     let color = color.into();
-    let values: Vec<f64> = values.into_iter().filter(|value| value.is_finite()).collect();
+    let values: Vec<f64> = values.into_iter().collect();
     let (low, high) = covers.unwrap_or_else(|| extent(values.iter().copied()));
     let steps = values.len().saturating_sub(1).max(1) as f32;
     let points: Vec<[f32; 2]> = values
         .iter()
         .enumerate()
+        .filter(|(_, value)| value.is_finite())
         .map(|(index, value)| {
             let up = fraction(*value, low, high).clamp(0.0, 1.0) as f32;
             [index as f32 / steps, 1.0 - up]
@@ -50,7 +53,10 @@ pub fn sparkline<Msg>(
     Element::new(key, Role::Group)
         .named(name.into())
         .state(State {
-            value: values.last().map(|value| Value::Number(*value)),
+            value: values
+                .iter()
+                .rfind(|value| value.is_finite())
+                .map(|value| Value::Number(*value)),
             ..State::default()
         })
         .with_children([area, line])

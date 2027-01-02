@@ -4,7 +4,7 @@ use std::{fmt, sync::Arc};
 
 use zelazo_ir::{EventKind, Role, Value, WritingDirection};
 
-pub use self::carried::{Carried, DRAG_REST_MS, DragOver, FileDrop, Offered};
+pub use self::carried::{Carried, CarriedOver, DRAG_REST_MS, DragOver, FileDrop, Offered};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
@@ -26,6 +26,9 @@ pub enum Key {
     PrintScreen,
     /// The Menu key (between the right Alt and Ctrl), which opens the context menu of the focused item like Shift+F10.
     ContextMenu,
+    /// Alt pressed and let go with nothing else in between, which goes to the menu bar. It comes when Alt goes up and never
+    /// on a Mac; Alt held with another key is in `Modifiers`.
+    Alt,
     /// A function key, `F(1)` to `F(24)`.
     F(u8),
     Char(char),
@@ -47,10 +50,11 @@ impl Key {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Modifiers {
     pub shift: bool,
+    /// Ctrl, and Command on a Mac: the one shortcuts are made with.
     pub ctrl: bool,
     /// Alt (Option on a Mac).
     pub alt: bool,
-    /// The logo key: Super on Linux, Windows on Windows, Command on a Mac.
+    /// The logo key: Super on Linux, Windows on Windows; on a Mac it is Control, as Command is `ctrl`.
     pub meta: bool,
 }
 
@@ -82,7 +86,7 @@ impl Modifiers {
         ..Self::NONE
     };
 
-    /// Alt or the logo key is held, so a character key is a shortcut and types nothing.
+    /// `alt` or `meta` is held, so a character key is a shortcut and types nothing.
     pub fn is_command(self) -> bool {
         self.alt || self.meta
     }
@@ -293,6 +297,8 @@ pub enum EventData {
     DragOver(DragOver),
     /// Something carried has been over the node for a while (`Element::on_drag_rest`).
     DragRest,
+    /// A screen reader or a script opens or closes the node (`Element::on_expand`).
+    Expand,
     /// The pointer moving with no button down (`Element::on_pointer_move`).
     PointerMove(PointerMove),
     /// The wheel (`Element::on_wheel`).
@@ -335,6 +341,7 @@ impl EventData {
             Self::SetValue(_) => EventKind::SetValue,
             Self::DragOver(_) => EventKind::DragOver,
             Self::DragRest => EventKind::DragRest,
+            Self::Expand => EventKind::Expand,
             Self::PointerMove(_) => EventKind::PointerMove,
             Self::Wheel(_) => EventKind::Wheel,
             Self::DragCancel => EventKind::DragCancel,
@@ -436,7 +443,8 @@ pub fn role_accepts(role: Role, event: EventKind) -> bool {
         | EventKind::Slide
         | EventKind::Shortcut
         | EventKind::KeyUp
-        | EventKind::SetValue => !passive,
+        | EventKind::SetValue
+        | EventKind::Expand => !passive,
         EventKind::Change => matches!(
             role,
             Role::Checkbox

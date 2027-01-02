@@ -63,6 +63,8 @@ struct Room {
     x_labels: f32,
     x_gap: f32,
     x_label: f32,
+    /// How wide the widest x label is with a gap beside it.
+    x_step: f32,
     legend: f32,
     /// The height of one line of values under the pointer; more lines, in a narrow plot, make their box taller.
     readout: f32,
@@ -84,6 +86,7 @@ impl Room {
             y_labels: width(y_labels).max(Y_LABELS),
             x_labels: cx.beside_text(X_LABELS),
             x_gap: cx.beside_text(X_GAP),
+            x_step: width(x_labels),
             x_label: width(x_labels).max(cx.beside_text(X_LABEL)),
             legend: cx.beside_text(LEGEND),
             readout: cx.beside_text(READOUT),

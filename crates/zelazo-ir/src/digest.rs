@@ -278,10 +278,13 @@ impl Digest {
             opacity.unwrap_or(0),
             u8::from(border_width.is_some()),
             corners.as_ref().map_or(u8::MAX, crate::Corners::bits),
-            fit.map_or(u8::MAX, MediaFit::bits),
+            u8::from(fit.is_some()),
             focus_ring.map_or(u8::MAX, FocusRing::bits),
             shown.map_or(u8::MAX, Shown::bits),
         ]);
+        for word in fit.iter().copied().flat_map(MediaFit::bits) {
+            self.word(word);
+        }
         self.tag(sampling.map_or(u8::MAX, crate::Sampling::bits) ^ travel.bits() << 6);
         self.tag(u8::from(*steady) | u8::from(*lit_whole) << 1);
         self.word(text_decoration.bits());

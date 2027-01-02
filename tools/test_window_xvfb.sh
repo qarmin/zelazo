@@ -40,6 +40,10 @@ env -u WAYLAND_DISPLAY ZELAZO_RENDERER=cpu WINIT_X11_SCALE_FACTOR=2 xvfb-run -a 
   python3 -I tools/window_mode_e2e.py "$target/editor" "$work/modes"
 echo "--- quitting while a task runs"
 env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1280x800x24" python3 -I tools/quit_e2e.py "$target/examples/quit_probe"
+# Renderers that fail while the editor runs: the next one takes the window over.
+echo "--- failing renderers"
+env -u WAYLAND_DISPLAY WINIT_X11_SCALE_FACTOR=1 ZELAZO_CARET_BLINK=0 xvfb-run -a -s "-screen 0 1280x800x24" \
+  python3 -I tools/fallback_e2e.py "$target/editor" "$work/fallback"
 # Live video: simulated MJPEG cameras on their own threads drive the window without input, with every renderer.
 for renderer in gpu glow cpu; do
   echo "--- camera wall, ZELAZO_RENDERER=$renderer"

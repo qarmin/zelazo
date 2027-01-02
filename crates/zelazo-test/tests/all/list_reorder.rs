@@ -31,7 +31,8 @@ impl App for Queue {
                     self.items.insert(before, 1000);
                     self.list.items_moved(|row| Some(row + usize::from(row >= before)));
                 }
-                ListOutcome::Changed | ListOutcome::Activated(_) | ListOutcome::Menu(_) => {}
+                ListOutcome::Changed | ListOutcome::Activated(_) | ListOutcome::Menu(_) | ListOutcome::DroppedOn(_) => {
+                }
             },
             Msg::Nothing => self.clicks += 1,
         }

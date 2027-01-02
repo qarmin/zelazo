@@ -1,19 +1,22 @@
 # Comparisons with other toolkits
 
-How zelazo compares with the toolkits it was measured against. Every row compares one element across the toolkits and zelazo, and every claim has evidence that can be checked from this repository; what cannot be checked is not claimed (a cell says `?`, or the row is not here). Performance numbers (frames, CPU, memory, build times) are in [results/DIFFERENCES_PERFORMANCE.md](results/DIFFERENCES_PERFORMANCE.md) (generated tables) and the discussion in [results/PERFORMANCE_ANALYSIS.md](results/PERFORMANCE_ANALYSIS.md); this file has what those do not: size of the code, programming model, widgets, testing, debugging, themes, features, and how egui and zelazo draw a frame.
+How zelazo compares with the toolkits it was measured against. Every table has the same columns where it makes sense: zelazo, egui, iced, Slint, gpui. Every claim has evidence that can be checked from this repository or is marked as weaker; what cannot be checked is not claimed (a cell says `?`, or the row is not here). Performance numbers (frames, CPU, memory, build times) are in [results/DIFFERENCES_PERFORMANCE.md](results/DIFFERENCES_PERFORMANCE.md) (generated tables) and the discussion in [results/PERFORMANCE_ANALYSIS.md](results/PERFORMANCE_ANALYSIS.md); this file has what those do not: size of the code, programming model, widgets, testing, debugging, themes, features, and how egui and zelazo draw a frame.
+
+Legend of the matrices: ✓ yes, stock; ◐ partial, needs another crate or has a named limit (told in the cell); ✗ no, must be written by the application; `?` not checked.
 
 ## Evidence
 
 | evidence | what it is | where |
 | --- | --- | --- |
-| spike | one cargo project per toolkit that implements the same scenarios (`idle`, `video`, `list`, `editor`, `widgets`) from one contract (`spikes/SPEC.md`), with the notes of whoever wrote it: `REPORT.md` (measurements, strengths, weaknesses), `WIDGETS.md` (what is stock), `TESTING.md`, `DEBUG.md`, `LIVE.md` (hot reload) | `spikes/{egui,iced,gpui,rune}/`; `spikes/slint/` has only the code (the `ui` and `idle` scenarios), `spikes/floor/` is raw wgpu and softbuffer, the cost of having nothing on top |
+| spike | one cargo project per toolkit that implements the same scenarios (`idle`, `video`, `list`, `editor`, `widgets`) from one contract (`spikes/SPEC.md`), with the notes of whoever wrote it: `REPORT.md` (measurements, strengths, weaknesses), `WIDGETS.md` (what is stock), `TESTING.md`, `DEBUG.md`, `LIVE.md` (hot reload) | `spikes/{egui,iced,gpui}/`; `spikes/slint/` has only the code (the `ui` and `idle` scenarios), `spikes/floor/` is raw wgpu and softbuffer, the cost of having nothing on top |
 | measurement | raw results of the spikes and of the benchmarks of zelazo | `spikes/results/` (JSON, PNG, `compile.tsv`), `spikes/results-gpu/` (a real GPU), `benchmarks/results/*.csv`, all three ignored by git and so only on the machine that measured; the benchmarks are rendered into `docs/results/DIFFERENCES_PERFORMANCE.md` |
-| source | the crate sources of the pinned version, read for a fact that no run shows (`egui-0.37.0/src/context.rs:2128` is that crate, file and line) | `~/.cargo/registry/src/index.crates.io-*/`, versions in the table below |
+| source | the crate sources of the pinned version, read for a fact that no run shows (`egui-0.37.0/src/context.rs:2128` is that crate, file and line) | `~/.cargo/registry/src/index.crates.io-*/`, versions below |
+| slint-reference | the notes of two ports to Slint 1.18 (the AP-600 device UI and a Material 3 library), read for the Slint cells that the spike does not cover: a weaker evidence than a spike, because it is a different repository | the `slint-reference` skill |
 | zelazo | the code, the tests (named by the test function and its file) and the examples of this repository | `crates/`, `examples/` |
 
-Not evidence, so not used: knowledge from memory, web searches, GitHub statistics (stars, issue counts, funding), and projects that are not in this repository. A comparison with a toolkit that has no spike (Slint beyond its `ui` scenario, Xilem, Dioxus, Qt, Svelte with Tauri) is only made where the performance tables measured it.
+Not evidence, so not used: knowledge from memory, web searches, GitHub statistics (stars, issue counts, funding), and projects that are not in this repository.
 
-Pinned versions (what the spikes build, `spikes/*/Cargo.toml`): egui and eframe 0.37.0, iced 0.14, Slint 1.19.1, gpui-pre 0.3.14 with gpui-component 0.11.0, Rune at the revision in `spikes/rune/vendor/rune`, raw wgpu 31 for the floor; zelazo is this repository. Tables written against older versions say so.
+Pinned versions (what the spikes build, `spikes/*/Cargo.toml`): egui and eframe 0.37.0, iced 0.14, Slint 1.19.1, gpui-pre 0.3.14 with gpui-component 0.11.0, raw wgpu 31 for the floor; zelazo is this repository. Tables written against older versions say so.
 
 ## 1. The candidates in one sentence
 
@@ -22,9 +25,8 @@ Pinned versions (what the spikes build, `spikes/*/Cargo.toml`): egui and eframe 
 | **zelazo** | an IR tree of nodes with keys, taffy layout, a display list; widgets are functions returning `Element`; Elm (`App::update`, `view`) | vello_cpu (the CPU reference), wgpu (one instanced pass) and glow (OpenGL ES 2.0 and 3.0, OpenGL 3.3), both GPU renderers verified against the CPU | `docs/ARCHITECTURE.md`, `crates/` |
 | **egui** | immediate mode: the whole UI is built every frame | wgpu or glow; a CPU path only through a third-party rasterizer | `spikes/egui/REPORT.md` |
 | **iced** | Elm (state, `update`, `view`) | wgpu or tiny-skia (CPU) | `spikes/iced/REPORT.md` |
-| **Slint** | declarative `.slint` files compiled by `slint-build`, glue in Rust | femtovg (GL), femtovg-wgpu, software (the spike builds these; Skia was not built) | `spikes/slint/Cargo.toml`, `build.rs`, `ui/` |
+| **Slint** | declarative `.slint` files compiled by `slint-build`, glue in Rust | femtovg (GL), femtovg-wgpu, software; Skia in the ports, not in the spike | `spikes/slint/Cargo.toml`, `build.rs`, `ui/`; slint-reference |
 | **gpui** (gpui-pre, gpui-component) | entities and elements styled like Tailwind, built every frame with a layout cache | wgpu only, no CPU renderer | `spikes/gpui/REPORT.md` |
-| **Rune** | one state value, a view function, a keyed retained tree, springs for animation | wgpu only (an instanced SDF pass), no GL or CPU renderer | `spikes/rune/REPORT.md` |
 | raw wgpu (floor) | none: a window, a texture, a present | wgpu, softbuffer | `spikes/floor/REPORT.md` |
 
 ## 2. Amount of code
@@ -41,7 +43,6 @@ find <dir> -name '*.rs' -not -path '*/target/*' -print0 | xargs -0 cat | grep -c
 | egui | 1 495 | `spikes/egui/src` |
 | iced | 1 823 | `spikes/iced/src` |
 | gpui | 1 017 | `spikes/gpui/src` |
-| Rune | 1 165 | `spikes/rune/src` |
 | Slint | 174 Rust + 82 `.slint` | `spikes/slint/src` and `ui/`, only the `idle` and `ui` scenarios |
 | shared by all spikes | 546 | `spikes/common/src` (frames, data, recorder) |
 | zelazo, 21 crates | 91 134 | `crates/*/src`, with the unit tests that sit in the sources |
@@ -58,113 +59,126 @@ zelazo is a framework, the others are used as a dependency: the 91 k lines are t
 | raw wgpu (floor) | 23.7 | 0.3 | 46.2 | 1.0 | 18 | 337 |
 | egui | 33.5 | 0.4 | 31.3 | 1.0 | 41 | 471 |
 | iced | 38.1 | 0.5 | 35.0 | 0.4 | 55 | 554 |
-| Rune | 56.2 | 1.1 | 90.9 | 42.7 | 83 | 474 |
 | gpui | 66.1 | 0.8 | 59.9 | 2.4 | 84 | 863 |
 | zelazo | `just build-times` (`tools/build_times.sh`) measures the edit of every crate in the workspace; run it on the machine you compare on | | | | | 531 (workspace) |
-| Slint | not in `compile.tsv`; the spike builds with `just`-less `cargo build` (the `.slint` compiler runs in `build.rs`) and has not been timed | | | | | |
+| Slint | not in `compile.tsv` (the spike has not been timed); in the ports (slint-reference, other machine): a small app 2-3 s per edit in dev and 8 s in release, the real 111-file UI 160 s clean in dev, 82 s per `.slint` edit, 339 s clean in release | | | | | 437 (real UI) |
 
-The zelazo budget is an edit of any crate under about 3 seconds in dev; `docs/WORKFLOW.md` lists the pitfalls that broke it before (an edit of `zelazo-test` relinks one test program, `tests/all`, instead of ninety).
+The zelazo budget is an edit of any crate under about 3 seconds in dev; `docs/WORKFLOW.md` lists the pitfalls that broke it before (an edit of `zelazo-test` relinks one test program, `tests/all`, instead of ninety). Slint cannot split its UI into crates: the generated code compiles in the crate that imports the `.slint` files.
 
 ## 4. Programming model
 
-| | state and view | identity of a node | animation | what the spike found |
-| --- | --- | --- | --- | --- |
-| zelazo | `App::update` / `view`, `Element` with a `key`; the tree is the IR that tests and the protocol read | a stable `key` (a constant), unique per tree, checked by validation; a view shown twice gets its own keys from `ViewCx::scoped` (egui: `Ui::push_id`) | `motion` in the style (ease, spring) for colours, opacity, translate and scale, run on the window thread without a view build | the view is built in full on a change unless the subtree is in `ViewCx::memo` (`ui_spot_5000` against `ui_spot_memo_5000` in `examples/benchmarks`); tree depth is limited to `MAX_DEPTH` (48, `zelazo-ir`) |
-| egui | the application, the UI is rebuilt every frame | an `Id` from a hash | by hand (`animate_*`) | no dirty rects; ids are stored by the application (`Id::unique` in the spike); scroll offsets are `f32`, 1M rows x 22 px is past the precision (`REPORT.md`) |
-| iced | Elm, `Message` enum, widgets implement `Widget` | runtime ids, widgets diffed between frames | `Animation` and a frame subscription | a custom `advanced::Widget` is easy (a virtual list in about 200 lines); no focus events on `text_input`; no mouse drag scrolling (`REPORT.md`, `WIDGETS.md`) |
-| Slint | properties and bindings in `.slint`, Rust callbacks | element tree of the DSL | `animate` in the DSL | the spike has 82 lines of `.slint` and 174 of Rust for `idle` and `ui` |
-| gpui | entities in a context, `Render` returns `div()`s | element ids | `AnimationExt`, springs | a hot patch of render bodies keeps state; a change of a struct layout breaks it (`LIVE.md`); the API follows Zed's snapshots, gpui-component pins one exactly (`REPORT.md`) |
-| Rune | one state, handlers get `&mut S`, a keyed retained tree | keys | springs are first class, no work on the application side | one `String` per text area, whole-text reshape per key (1.4 s at 1 MB); Linux is second class (`REPORT.md`) |
+| | zelazo | egui | iced | Slint | gpui |
+| --- | --- | --- | --- | --- | --- |
+| model | Elm: `update`, `view` | immediate mode | Elm: `Message`, `update`, `view` | properties and bindings in `.slint`, Rust callbacks | entities in a context, `Render` returns `div()`s |
+| the UI is Rust only | ✓ | ✓ | ✓ | ✗ (a DSL and a build step) | ✓ |
+| the tree is data that tests and agents read | ✓ (`tree.json`) | ◐ (AccessKit) | ✗ | ◐ (accessible tree, MCP element tree) | ◐ (queries) |
+| stable identity of a node | ✓ a constant `key`, checked by validation | ◐ hashed `Id`, kept by the application | ◐ runtime ids | ✓ elements of the DSL | ◐ element ids |
+| only changed nodes are laid out and drawn | ✓ | ✗ | ◐ widget tree diffed, view rebuilt per message | ✓ (properties re-evaluated) | ✗ |
+| animation | ✓ `motion` in the style, no view build | ◐ `animate_*` by hand | ◐ `Animation` and a subscription | ✓ `animate` in the DSL | ✓ `AnimationExt`, springs |
+| a custom widget | ✓ a function returning `Element`, visible in `tree.json` | ◐ measure, allocate, paint; without `widget_info` invisible to AccessKit and kittest | ✓ a function or the `Widget` trait (virtual list about 200 lines) | ◐ composed of `Rectangle`s in the DSL (ripples, multi-layer shadows by hand) | ✓ `RenderOnce`, the `Element` trait |
+| UI split into crates for compile speed | ✓ | ✓ | ✓ | ✗ | ✓ |
+| API stable | ✗ 0.1, free to change | ✗ 0.x | ✗ 0.x | ✓ 1.x | ✗ follows Zed; gpui-component pins one snapshot |
+
+What the spikes add: zelazo builds the view in full on a change unless the subtree is in `ViewCx::memo` (`ui_spot_5000` against `ui_spot_memo_5000` in `examples/benchmarks`) and limits the tree depth to `MAX_DEPTH` (48); egui scroll offsets are `f32`, so 1M rows x 22 px is past the precision; iced `text_input` has no focus events and no mouse drag scrolling (`REPORT.md`, `WIDGETS.md`); a gpui hot patch keeps state but a change of a struct layout breaks it (`LIVE.md`).
 
 A pattern that works in any of them and is what `BEST_PRACTICES.md` asks for: the services behind a trait, a mock for them, and the GUI reading a snapshot and sending intents, so that changing the toolkit replaces only the screens. In zelazo this is `zelazo_app::Scenario` (mock mode) and `Harness`.
 
 ## 5. Widgets out of the box
 
-Stock means "in the toolkit's own crates" (or the nearest crate of the same project, `egui_extras`, `gpui-component`, `rune-kit`); third-party and "must write" are as the spike's `WIDGETS.md` says. zelazo: the functions of `crates/zelazo-widgets/src/lib.rs`.
+Stock means "in the toolkit's own crates" (or the nearest crate of the same project: `egui_extras`, `gpui-component`, Slint's `std-widgets`); third-party and "must write" are as the spike's `WIDGETS.md` says, Slint as its `std-widgets.slint` lists them (slint-reference). zelazo: the functions of `crates/zelazo-widgets/src/lib.rs`; what each one can do is in its docs and in 12.2, not here.
 
-| widget | zelazo | egui | iced | gpui-component | Rune kit |
+| widget | zelazo | egui | iced | Slint | gpui |
 | --- | --- | --- | --- | --- | --- |
-| button, checkbox, radio, switch | `button` (`toggled` for one that stays on), `checkbox`, `radio`, `switch` | stock | stock (`toggler`); button has no focus ring | stock | stock |
-| slider | `slider` (upright, logarithmic, ticks, fill from the start, from a value or none, round or bar thumb; a thumb taken beside its middle keeps that distance to the pointer, as in GTK and Qt; Shift slows the drag ten times, Escape takes it back; `fills` its row; `on_slide` tells when the value is let go, for a seek bar) | stock (no fill from a value, no ticks) | stock (`slider`, `vertical_slider`; no logarithmic scale) | stock | must write |
-| range slider | `range_slider` (upright, logarithmic, ticks, a least gap; each thumb a Tab stop) | stock (0.37) | must write | stock | must write |
-| spin / number input | `spin_box` (whole numbers; a held button goes on stepping, a draft left behind becomes the nearest value), `drag_value` (dragged, stepped or typed, with decimals, a unit and a range) | `DragValue` | must write | stock | must write |
-| text input, password | `text_input` (undo by words, a held Backspace or Delete as one step, none for a secret; selection, clipboard also by Ctrl+Insert, Shift+Delete and Shift+Insert, primary selection, a limit of characters, alignment, IME only tested with synthetic input; cut, copy, paste and select all under the right button or a held finger with `with_text_menu` and `text_menu`), `input_group` for a prefix, a suffix and buttons in its box | stock | stock; no focus events | stock (rope based) | stock |
-| text area, large text | `text_area` (aligned across and down; a word wider than the area goes on in its next lines; Home, End, Page Up and Page Down go by the wrapped lines, the caret keeps its column across shorter ones), `code_editor` (virtualized; find and replace with `find_bar`, the lines of a selection indented, commented, moved and copied by keys, the menu of a text field with `with_editor_menu`, also for a finger, which scrolls the text and selects after a hold or a double tap, colors of a syntax from the application, a text size of its own, the line of the caret tinted; `editor_typing` and `editor_5mb` in the benchmarks) | `TextEdit`: slow at 5 MB, 1.2 GiB | `text_editor`: 1.7 GB, 20 s to the first frame, no undo | `Editor` (line numbers, folding, search) | `TextArea`: String, 4.7 s per key at 5 MB |
-| combo / dropdown | `dropdown` (arrows, letters typed as a word, long lists open at the choice), `combo_box` (typed text filters the options, free text or only an option, virtualized), both with sections under titles (`OptionSections`) | `ComboBox` | `pick_list`, `combo_box` | `Select`, `Combobox` | `Select`, `Combobox` |
-| suggestions for the word at the caret | `with_completion` over `text_input`, `text_area` and `code_editor`, under the caret; the words of the document with `words_around`, ranked by `fuzzy_match` | `CompletionPopup` (0.38, over a `TextEdit`) | must write | `CompletionProvider` of its code editor | ? |
-| menu bar, context menu | `menu_bar`, `context_menu`, `nested_menu` (a submenu stays open while the pointer goes to it across other items; GTK 4.22.5 waits 80 ms instead, `gtkmodelbutton.c`); a mark on what is switched on (`MenuItem::checked`); opened by the right button, the menu key or Shift+F10, walked by the arrows, which go on from the item under the pointer, and by the first letters of a name, and the focus goes back to where it was; access keys (`Menu::access_key`, `MenuItem::access_key`, `Element::access_key` of any button or label: Alt and the underlined letter, F10) | stock | must write | stock | context menu stock; no menu bar row on Linux |
-| button with a menu, split button | `menu_button`, as a split button (an action and an arrow for the others) with `MenuButton::split` | `Ui::menu_button`; split must write | must write | stock (`DropdownButton`) | ? |
-| tooltip | `with_tooltip`, `with_rich_tooltip` (any view, such as the keys of a shortcut); on anything, a disabled button or a label too, once the pointer rests, sooner right after another one and by the pointer on a wide or high element (both as GTK 4.22.5, `gtktooltip.c`), closed by a press, a key or the wheel | stock | stock | stock | stock |
-| tabs | `tabs` (closed by their button or the middle one with `closable_bar`) | pieces; `egui_tiles` for closable tabs | must write | stock | stock (`TabStrip`) |
-| an edge that fades where a band goes on | `fading_edges` around any scrolling node, `Tabs::fading_into`; all four edges, the color given | stock, top and bottom (`ScrollFadeStyle`, 0.38) | must write | bottom of the `MessageScroller` only (0.11.0) | ? |
-| segmented choice, breadcrumb, badge, count on a control, keys of a shortcut | `segmented`, `breadcrumb`, `badge`, `with_count`, `key_caps` | must write | must write | stock (the `Segmented` variant of `TabBar`, `Breadcrumb`, `Tag`, `Badge`, `Kbd`) | ? |
-| tree | `tree_view` (walked by the arrows and by the first letters of a label; many rows selected as in a table with `TreeView::selects_many`) | basic; `egui_ltreeview` | must write | stock | stock |
-| table | `table` (rows that are a tree with `Table::tree`: marks, indent and arrow keys as in `tree_view`, the level told to a reader; a menu of a row, a header or the room below with `Table::hears_menu` (in `tree_view`, `virtual_list` and `virtual_grid` with their `hears_menu`); resizable, a double click on the edge of a column fits it to its cells in sight, sortable, columns moved by dragging and hidden, the titles walked by the arrows with one Tab stop (Enter sorts, Shift+arrow resizes, Alt+arrow moves), a header or an edge held at the side of the table scrolls it on, columns that share the width left by the others with `TableColumn::grows`, columns of numbers aligned to the far edge with `TableColumn::at_end`; letters go to a row by its name with `Table::hears_letters`; many rows selected by the pointer and the keys with `Table::selects_many`, by a rubber band with `Table::rubber_band`; or a grid as in a spreadsheet with `Table::selects_cells`: a cursor and blocks of cells by the arrows, Shift and a drag, cells edited in place with `Table::edits_cells`, columns that stand still with `TableColumn::frozen`, titles of the rows, fields under the titles, blocks copied and pasted as text with `cells_to_text` and `cells_from_text`; only the columns in sight of a wide one are built) | `egui_extras::TableBuilder`, virtualized | stock, fixed widths, not virtualized | `DataTable`, virtualized | `Table`, not virtual at 1M without a patch |
-| virtual list | `virtual_list` (rows glide to a new place with `build_keyed` and the ones in view stay where they are while others come above them with `keep_rows_in_view`, as in GTK and browsers; rows of heights known beforehand with `row_heights`, or as high as their content with `measure_rows`, of which only the ones that come in sight are measured; lines that do not wrap scroll sideways with `row_width`), `virtual_grid`; many rows or cells selected by presses, keys and a rubber band with `build_many` | `show_rows` | must write (about 200 lines) | `List`, `uniform_list` | `virtual_rows` |
-| a log or a chat that stays at its end until the user scrolls away | `ViewCx::keep_at_end` for any scrolling node, `VirtualList::keep_at_end`; both answer a new request with the newest and say whether they are there | `ScrollArea::stick_to_bottom` | `Scrollable::anchor_bottom` | `list` with `ListAlignment::Bottom` | ? |
-| a place of its own for each content a list shows in turn | `ViewCx::scroll_place` (waits for a listing that comes in parts) | `ScrollArea::id_salt` per content | must write | ? | ? |
-| told when something comes into view, some way ahead (the next page of a feed, a picture to load) | `Element::on_in_view` for any node, `Element::on_visible` for the rows of a virtual list | must write (`Ui::is_rect_visible` in the next frame) | `sensor` (also with a delay) | rows of a table or a list only (`load_more` with a threshold) | ? |
-| collapsible section | `collapsing` (animated; the application keeps which are open) | `CollapsingHeader` (animated, remembers itself) | must write | stock | `Accordion`, `Collapsible` |
-| split pane | `split_view` (a pane gets no smaller than its content with `keep_contents`; by the pointer, keys and a screen reader; mirrored from the right) | partial (panels) | `pane_grid` | stock | `SplitView` (2-3 panes) |
-| a box the user resizes by its corner | `resizable` (within limits, also by the arrows, in height only) | `Resize` (the pointer only) | must write | ? | ? |
-| the form of a view that has room (a toolbar with names, or with short ones) | `first_that_fits`, `ViewCx::measure` for the size of any element | must write (`Ui::available_width` against widths worked out by hand) | `responsive` gives the room, the needed width must be known | ? | ? |
-| dock | `dock` (a tab goes between two others by the pointer or Ctrl+Shift+PageUp and PageDown, a crowded row scrolls, undock to a window, serializable layout) | `egui_tiles` 0.18 (a tab goes between two others, a crowded row scrolls by arrow buttons); `egui_dock` did not build on 0.37 | partial (`pane_grid`) | stock (`DockArea`; a tab goes before another, a crowded row scrolls) | missing |
-| dialog, popup, toasts | `dialog`, `snackbar`, `drawer`, `floating_windows` (moved and resized by every edge and corner, also by the arrows on the title, collapsed, raised, anchored to a corner) | `Modal`, `Window`, `Popup` | must write; overlays | stock | stock |
-| date, time, colour picker | `date_picker` (the week starts on any day; on request: arrows for the year, a range of days and days that cannot be picked, a dot and a note on a day, week numbers, the days of the months around), `time_picker` (as many hours in a row as `max_width` leaves room for), `color_picker`, `color_button` (opens the picker) | date (`egui_extras`), colour | third-party | stock | missing |
-| charts | `line_chart` (areas, values under the pointer, axes that keep a range, labels of the application's own, ticks round in binary units for bytes), `sparkline` (for a cell or a tile), `bar_chart` (also below zero), `pie_chart` (also a ring) | `egui_plot` (third-party) | `canvas` or third-party | stock (line, bar, area, pie, ...) | missing |
-| progress, spinner, a box for content still loading | `progress_bar`, `indeterminate_bar`, `spinner`, `skeleton` | stock, the spinner repaints forever; no skeleton | stock bar; the rest must write | stock (`Skeleton`) | bar and spinner stock |
-| pages of a long result | `pagination` (the ends, those around the current one, gaps) | must write | must write | stock (`Pagination`) | ? |
-| a line across the window about its state, a page for an empty list | `banner` (read out by a screen reader), `status_page` | must write | must write | stock (`Alert::banner`, `Empty`) | ? |
-| a person or an account | `avatar` (a picture in a circle, or initials on a color of the name) | must write | must write | stock (`Avatar`, `AvatarGroup`) | ? |
-| steps of a process | `stepper` (a done step goes back) | must write | must write | stock (`Stepper`) | ? |
-| rich text, markdown | `rich_text`, `selectable_text` | `RichText`; markdown third-party | `rich_text`, `markdown` | `TextView` | `Markdown` |
-| image, SVG, canvas | `picture_box`, SVG assets, `Polyline` and shapes | stock | stock | stock | stock |
-| video (many streams) | `zelazo-video`: RGBA, NV12, I420, DMA-BUF planes | one texture per stream; `TextureHandle::set` allocates per update | `shader` widget works; `image::Handle` leaks | `RenderImage` BGRA copy per frame | NV12 modelled, no Linux import |
-| on-screen keyboard | yes (application-drawn, with a page that pans) | must write | must write | missing | missing |
-| a list of the shortcuts | `shortcut_list` (from the same table of commands, by group) | must write | must write | must write (`Kbd` draws the keys) | ? |
-| command palette, a field that records a shortcut | `command_palette` (letters in any order of words, `fuzzy_match`; the same table answers the shortcuts, `command_for`), `chord_field` | must write | must write | palette stock (`command`), recorder must write | ? |
-| undo of the whole document | `History` of `zelazo-behavior`: states, a drag as one step, whether it is as saved | `Undoer` | must write | `history` | ? |
-| list the user reorders | long lists (`VirtualList::reorderable`): the selected rows by a drag, by a grip under a finger or with Alt+Up and Alt+Down, a line shows the place, and things from outside are dropped between the rows (`takes_dropped`); short ones (`reorder_list`): by a grip or with Up and Down on it, the others making room; held at the edge of its view it scrolls it (`Element::drag_scrolls_at_edges`, for any drag) | must write over its drag and drop | must write | must write over its drag and drop | ? |
-| drag and drop | rubber band (scrolls its list at the edge), inside the window with `Element::carries`, `Element::on_drag_over` and `drag_picture` beside the pointer, a closed section, tab or branch opens under a drag that rests on it, Escape takes a drag back, files in; files out on X11 (`Task::start_file_drag`) | stock | pane grid only | wiring by hand | stock (files out on macOS and Windows) |
-| accessibility | AccessKit (`accessibility` feature, off by default) | AccessKit | none stock | AccessKit | AccessKit |
+| button, checkbox, switch | ✓ | ✓ | ✓ | ✓ | ✓ |
+| radio | ✓ | ✓ | ✓ | ✗ | ✓ |
+| slider | ✓ | ✓ | ✓ | ✓ | ✓ |
+| slider: logarithmic, ticks, fill from a value | ✓ | ✗ | ◐ no logarithmic scale | ✗ | ? |
+| range slider | ✓ | ✓ (0.37) | ✗ | ✗ | ✓ |
+| number input, spin box | ✓ | ✓ `DragValue` | ✗ | ✓ `SpinBox` | ✓ |
+| text input, password | ✓ | ✓ | ◐ no focus events | ✓ | ✓ |
+| text area | ✓ | ✓ | ✓ | ✓ | ✓ |
+| code editor, 5 MB | ✓ virtualized | ◐ slow, 1.2 GiB | ◐ 20 s to the first frame, 1.7 GB, no undo | ? | ✓ |
+| completion under the caret | ✓ | ◐ `CompletionPopup` (0.38) | ✗ | ✗ | ✓ |
+| dropdown, combo box | ✓ | ✓ | ✓ | ✓ | ✓ |
+| menu bar, context menu | ✓ | ✓ | ✗ | ✓ | ✓ |
+| button with a menu, split button | ✓ | ◐ split must be written | ✗ | ? | ✓ |
+| tooltip | ✓ rich, on anything | ✓ | ✓ | ◐ at the pointer, a fixed delay | ✓ |
+| tabs | ✓ closable | ◐ `egui_tiles` for closable | ✗ | ✓ `TabWidget` | ✓ |
+| segmented choice, breadcrumb, badge, key caps | ✓ | ✗ | ✗ | ? | ✓ |
+| tree | ✓ | ◐ basic, `egui_ltreeview` | ✗ | ✗ | ✓ |
+| table: resizable, sortable, virtualized | ✓ | ✓ `TableBuilder` | ◐ fixed widths, not virtualized | ◐ `StandardTableView`, sortable, virtualized | ✓ `DataTable` |
+| table: cell selection and editing, frozen columns | ✓ | ✗ | ✗ | ✗ | ? |
+| virtual list | ✓ rows of any height, titles of groups that stay at the top | ✓ `show_rows` | ✗ about 200 lines | ✓ `ListView` | ✓ |
+| log or chat that stays at its end | ✓ | ✓ | ✓ | ? | ✓ |
+| told when something comes into view | ✓ | ✗ | ✓ `sensor` | ? | ◐ rows only |
+| collapsible section | ✓ | ✓ | ✗ | ? | ✓ |
+| split pane | ✓ | ◐ panels | ✓ `pane_grid` | ✗ | ✓ |
+| dock | ✓ | ◐ `egui_tiles` | ◐ `pane_grid` | ✗ | ✓ `DockArea` |
+| dialog, popup | ✓ | ✓ | ◐ overlays | ✓ `Dialog`, `PopupWindow` (grabs focus) | ✓ |
+| toast, drawer, floating windows | ✓ | ◐ | ✗ | ✗ | ✓ |
+| date and time picker | ✓ | ◐ date in `egui_extras` | ◐ third-party | ✓ | ✓ |
+| color picker | ✓ | ✓ | ◐ third-party | ✗ | ✓ |
+| charts | ✓ | ◐ `egui_plot` | ◐ `canvas` | ✗ | ✓ |
+| progress bar, spinner | ✓ | ✓ | ◐ bar only | ✓ | ✓ |
+| skeleton, pagination, stepper, avatar, banner, empty page | ✓ | ✗ | ✗ | ✗ | ✓ |
+| rich text, markdown | ✓ | ◐ markdown third-party | ✓ | ◐ `StyledText` | ✓ |
+| image, SVG | ✓ | ✓ | ✓ | ✓ | ✓ |
+| video, many streams | ✓ RGBA, NV12, I420, DMA-BUF | ◐ a texture per stream, allocates per update | ◐ `shader` works, `image::Handle` leaks | ? | ◐ BGRA copy per frame |
+| on-screen keyboard | ✓ | ✗ | ✗ | ✗ | ✗ |
+| shortcut list, command palette, shortcut recorder | ✓ | ✗ | ✗ | ✗ | ◐ palette stock |
+| undo of a whole document | ✓ `History` | ✓ `Undoer` | ✗ | ✗ | ✓ |
+| reorderable list | ✓ | ✗ | ✗ | ✗ | ✗ |
+| drag and drop | ✓ | ✓ | ◐ pane grid only | ✓ `DragArea`, `DropArea` | ◐ by hand |
+| accessibility | ◐ AccessKit, off by default | ✓ AccessKit | ✗ | ✓ `accessible-*`, a feature | ✓ AccessKit |
 
-Where zelazo is weaker: macOS is untested, there is no ecosystem (egui has `egui_plot`, `egui_tiles` and `egui_kittest`), gpui-component has about 75 components against zelazo's about 60 functions that return an element, layout and text among them (`crates/zelazo-widgets/src/lib.rs`). Slint is not in the table: it has no `WIDGETS.md` because its spike only builds the `ui` and `idle` scenarios.
+Where zelazo is weaker: macOS is untested, there is no ecosystem (egui has `egui_plot`, `egui_tiles` and `egui_kittest`), gpui-component has about 75 components against zelazo's about 60 functions that return an element, layout and text among them.
 
 ## 6. Writing your own widget
 
-| | how | what the spikes say |
-| --- | --- | --- |
-| zelazo | `fn widget(cx: &ViewCx, key, ...) -> Element<Msg>` composes nodes with styles from tokens; events through handlers; tested through `Harness` | the widget is data, visible in `tree.json` |
-| egui | measure, allocate, interact, paint primitives, `widget_info` for AccessKit | a custom widget without `widget_info` is invisible to AccessKit and to kittest (`TESTING.md`) |
-| iced | a function returning `Element`, or the `Widget` trait | the virtual list and the editor of the spike took 200-380 lines each and beat the stock widgets (`REPORT.md`) |
-| gpui | `IntoElement` with `RenderOnce`, the `Element` trait for custom painting | `WIDGETS.md` |
-| Rune | a struct with a builder | `rune-kit` is the model; no per-element state in the core (`REPORT.md`) |
+| | zelazo | egui | iced | Slint | gpui |
+| --- | --- | --- | --- | --- | --- |
+| a plain function | ✓ `fn widget(cx, key, ...) -> Element<Msg>` | ✗ | ✓ | ✗ a component of the DSL | ✓ `RenderOnce` |
+| visible to tests and AccessKit without extra work | ✓ it is data | ✗ needs `widget_info` | ✗ | ◐ `accessible-*` set by hand | ◐ |
+| custom painting | ✓ shapes, `Polyline` | ✓ | ✓ `canvas`, `shader` | ◐ `Path` | ✓ `Element` trait |
+
+The virtual list and the editor of the iced spike took 200-380 lines each and beat the stock widgets (`spikes/iced/REPORT.md`).
 
 ## 7. Testing and debugging without a human
 
 ### 7.1. Testing
 
-| | headless screenshot | tree | control | comparison | evidence |
+| | zelazo | egui | iced | Slint | gpui |
 | --- | --- | --- | --- | --- | --- |
-| zelazo | the CPU renderer, no window server; identical on x86_64 and aarch64 (`docs/results/VELLO_CPU_SPIKE.md`) | `tree.json` with key, index and rect | by key or index over JSON-RPC and MCP (`--stdio`, `--mcp`, `--control`) | `tools/visual`, `just screens`, data_storer; golden files | `docs/DEBUGGING.md`, `docs/PROTOCOL.md`, `crates/zelazo-test`; a UI explorer (`Harness::explore`) and `monkey` act on what a user can reach and shrink a failure to a replayable test; scenario recorder `StepRecorder` and `tools/perf` for a full walk with timings |
-| egui | `egui_kittest` renders to PNG on lavapipe with no display | AccessKit tree | by role and label; `egui_inspection` and `egui_mcp` drive a live window | snapshots that depend on the rasterizer | `spikes/egui/TESTING.md`, `REPORT.md` |
-| iced | `iced_test` renders without a window server and bundles a font | `?` | selectors | `spikes/iced/tests/snapshots` | `spikes/iced/TESTING.md` |
-| gpui | headless wgpu screenshot, no display server | element queries by id, role, label and value | a deterministic executor | PNG | `spikes/gpui/TESTING.md` |
-| Rune | the real runtime and renderer run headless on a virtual clock | the element tree and the AccessKit tree | scripted pointer, keyboard, IME, paste, file dialog, drag and resize (`--snap`, `--tree`, `--script`) | 0 of 480 000 pixels differ between two renders | `spikes/rune/TESTING.md`, `REPORT.md` |
-| Slint | `?` (not checked in this repo) | `?` | `?` | `?` | none |
+| headless rendering, no window server | ✓ CPU renderer | ✓ `egui_kittest` on lavapipe | ✓ `iced_test` | ✓ software renderer, `take_snapshot` | ✓ headless wgpu |
+| the same pixels on x86_64 and aarch64 | ✓ | ✗ depends on the rasterizer | ? | ? | ? |
+| screenshot tests, golden files | ✓ | ✓ | ✓ | ✓ `test-driver-screenshots` | ✓ |
+| tree of the UI as data | ✓ `tree.json` with key, index and rect | ◐ AccessKit | ? | ◐ accessible tree | ✓ queries |
+| control by key or index | ✓ | ◐ by role and label | ✓ selectors | ◐ injected input | ✓ |
+| stable selectors | ✓ keys | ◐ labels | ◐ ids and text | ? | ✓ ids |
+| tree diff, wait for a condition | ✓ | ✗ | ✗ | ✗ | ✗ |
+| JSON-RPC and MCP to a running app | ✓ | ◐ `egui_mcp`, `egui_inspection` | ✗ | ◐ MCP element tree | ✗ |
+| explorer and monkey testing, shrunk to a replayable test | ✓ | ✗ | ✗ | ✗ | ✗ |
+| scenario recorder with timings | ✓ `StepRecorder`, `tools/perf` | ✗ | ✗ | ✗ | ✗ |
+| screen comparison service | ✓ `tools/data_storer`, `just screens` | ✗ | ✗ | ✗ | ✗ |
+| checks of a screen for use (cut off text, small targets, contrast) | ✓ `design_lints` | ✗ | ✗ | ✗ | ✗ |
+| a deterministic executor or clock | ✓ | ? | ? | ? | ✓ |
+
+Evidence: zelazo `docs/DEBUGGING.md`, `docs/PROTOCOL.md`, `crates/zelazo-test`, `docs/results/VELLO_CPU_SPIKE.md`; the others `spikes/{egui,iced,gpui}/TESTING.md` and `REPORT.md`; Slint slint-reference (its spike has no test notes).
 
 ### 7.2. Debugging
 
-| | frame time and counters | what was repainted | GPU time |
-| --- | --- | --- | --- |
-| zelazo | `window` in the protocol: presented and lost frames, `stages`, `frames: true` for pacing and for what each frame was drawn for (messages, transitions by node, input), `views` in `stats` for what each view was built for; the F12 overlay, which also outlines what a user cannot read or reach; a slow frame told in one sentence with the stage, the message or node behind it and a hint (the log, `ZELAZO_SLOW_FRAME`, `slow_frames`), frames built for nothing, and an `update` or `view` that does not come back told of while the window stands still; every message and frame of a session written to a file with a summary (`--session FILE`); a startup log of every window | damage regions (CPU and GPU); idle is 0 frames | timestamp queries on wgpu and glow (`ZELAZO_GPU_TIME=1`); a screenshot of the window reads the GPU frame back with its distance from the reference |
-| egui | none stock; debug options only in debug builds | full frame, no dirty rects | none |
-| iced | no public frame, dirty-rect or draw-call stats; the devtools are an external tool (comet) built from git | tiny-skia tracks it, but scrolling repaints nearly all | none |
-| gpui | a profiler, an overlay and an inspector ship in the core | whole window | no draw-call or GPU time counters without patching |
-| Rune | frame, commit and interaction instrumentation in the framework; `Unchanged` frame detection | one instanced draw; no dirty rects mentioned | `?` |
-| Slint | `?` | the software renderer repaints a fragment (`PERFORMANCE_ANALYSIS.md`) | `?` |
+| | zelazo | egui | iced | Slint | gpui |
+| --- | --- | --- | --- | --- | --- |
+| frame time per stage in the protocol | ✓ `window`, `frames: true` | ✗ debug builds only | ✗ | ? | ◐ profiler |
+| overlay in the window | ✓ F12 | ◐ debug options | ◐ external (comet, from git) | ? | ✓ |
+| inspector | ✓ tree, `find`, `diff` | ◐ | ◐ | ◐ live preview of `.slint` | ✓ |
+| what was repainted (damage regions) | ✓ CPU and GPU, idle is 0 frames | ✗ full frame | ◐ tiny-skia only, scrolling repaints nearly all | ◐ software renderer repaints a fragment | ✗ whole window |
+| GPU time | ✓ timestamp queries (`ZELAZO_GPU_TIME=1`) | ✗ | ✗ | ? | ✗ needs a patch |
+| a slow frame explained, a hung `update` or `view` told of | ✓ | ✗ | ✗ | ✗ | ✗ |
+| a session written to a file, replayed | ✓ `--session FILE` | ✗ | ✗ | ✗ | ✗ |
+| hot reload | ✓ theme and node properties live, subsecond patching | ✓ subsecond, a struct layout change corrupts memory silently | ✗ failed in the spike | ✓ live preview of `.slint`, keeps properties | ✓ about 1.7 s, breaks on a struct layout change |
 
-Sources: the `Weaknesses` and `Strengths` of each `REPORT.md` and `DEBUG.md`.
+Sources: the `Weaknesses` and `Strengths` of each `REPORT.md`, `DEBUG.md` and `LIVE.md`; Slint slint-reference.
 
 ## 8. Limits
 
@@ -193,27 +207,27 @@ Cases where toolkits are known to differ and which zelazo decided on purpose; ea
 | glow has no CGL context | Linux and the BSDs (EGL) and Windows (WGL, compiled and not yet run on a real Windows); macOS uses wgpu or the CPU renderer | `docs/TODO.md`, `docs/results/PERFORMANCE_ANALYSIS.md` section 6 (glow through EGL) |
 | one author, no ecosystem | `docs/DECISIONS.md` | |
 
-### 8.3. Where the other toolkits stop (from the spikes)
+### 8.3. Where the other toolkits stop
 
 | toolkit | limit | where |
 | --- | --- | --- |
 | egui | `TextureHandle::set` with wgpu allocates a texture per update, so 4 x 4k30 does not hold 30 fps; the stock editor never idles while focused (caret blink); no dirty rects | `spikes/egui/REPORT.md` |
 | iced | stock `text_editor` at 5 MB: 20 s to load, 1.7 GB; per-frame `image::Handle` grows to GBs; tiny-skia: text cost depends on the clip bounds (830 ms against 50 ms) | `spikes/iced/REPORT.md` |
+| Slint | UI compile time grows with the UI (one generated file in one crate, 33-44 MB of Rust for a large UI); `Flickable` has no overshoot and a parent cannot steal a drag from a child; a `PopupWindow` grabs keyboard focus; no tree, chart, color picker or radio in `std-widgets` | slint-reference |
 | gpui | no CPU renderer, panics at startup without a fallback font, no zero-copy video on Linux, 130 threads at start | `spikes/gpui/REPORT.md` |
-| Rune | no software renderer, large text editing not implemented, video import on Linux missing, no pull requests accepted | `spikes/rune/REPORT.md` |
 
 ## 9. Against the goals of zelazo
 
 | goal | zelazo | evidence | closest of the others |
 | --- | --- | --- | --- |
-| fast compilation and iteration | an edit of a crate is within the budget of `just build-times` | `tools/build_times.sh`, `docs/WORKFLOW.md` | egui and iced: 0.4-0.5 s per edit (`compile.tsv`) |
-| an interface testable and debuggable by AI | tree, screenshots, key and index control, the explorer, scenarios with timings | section 7 | Rune (headless scripts, tree), gpui (queries), egui (kittest, mcp) |
-| large lists and editors | a million rows and a 5 MB editor | `list_1m`, `editor_5mb` in `docs/results/DIFFERENCES_PERFORMANCE.md` | gpui (cheap virtualization); every toolkit needs its own editor for 5 MB (spikes) |
-| video of many streams | YUV on the GPU | `video_4x1080p60`, `video_4x2160p30` in the same tables | egui with a native texture path (`REPORT.md`) |
-| pure Rust, simple cross-build | no system library at link time apart from libc | `ldd` of the `benchmarks` binary (section 10) | egui, iced |
-| widgets and ecosystem | **weak**: about 60 element functions, no third-party | section 5 | gpui-component (about 75), Slint std-widgets (not checked here) |
-| community and bus factor | **the weakest**: one author | | everyone |
-| accessibility | AccessKit, off by default | section 5 | egui, gpui, Rune |
+| fast compilation and iteration | ✓ an edit of a crate is within the budget of `just build-times` | `tools/build_times.sh`, `docs/WORKFLOW.md` | egui and iced: 0.4-0.5 s per edit (`compile.tsv`) |
+| an interface testable and debuggable by AI | ✓ tree, screenshots, key and index control, the explorer, scenarios with timings | section 7 | gpui (queries), egui (kittest, mcp), Slint (MCP element tree) |
+| large lists and editors | ✓ a million rows and a 5 MB editor | `list_1m`, `editor_5mb` in `docs/results/DIFFERENCES_PERFORMANCE.md` | gpui (cheap virtualization); every toolkit needs its own editor for 5 MB (spikes) |
+| video of many streams | ✓ YUV on the GPU | `video_4x1080p60`, `video_4x2160p30` in the same tables | egui with a native texture path (`REPORT.md`) |
+| pure Rust, simple cross-build | ✓ no system library at link time apart from libc | `ldd` of the `benchmarks` binary (section 10) | egui, iced |
+| widgets and ecosystem | ✗ **weak**: about 60 element functions, no third-party | section 5 | gpui-component (about 75), Slint `std-widgets` |
+| community and bus factor | ✗ **the weakest**: one author | | everyone |
+| accessibility | ◐ AccessKit, off by default | section 5 | egui, gpui, Slint |
 
 ## 10. Dependencies: building and running
 
@@ -223,7 +237,6 @@ Measured on a Linux x86_64 container (stable rustc, linker `clang` with `mold`) 
 | --- | --- | --- | --- |
 | zelazo | rustc, cargo, optionally `clang` and `mold` | none: libc, libm, libgcc_s | cross: `just cross` (aarch64 through `cargo-zigbuild`, a Windows check); the `turbojpeg` feature of `examples/camera_wall` needs `cmake` |
 | egui, iced | the same | none | wgpu and winit load libraries at run time |
-| Rune | the same; `dx` (dioxus-cli) for hot patching | `libxkbcommon.so.0` | `spikes/rune/REPORT.md` |
 | gpui | the same | `libxkbcommon-x11-dev` (the link fails without it) | the only spike that did not build without adding a package (`spikes/gpui/REPORT.md`) |
 | Slint | the `.slint` compiler runs in `build.rs` | not recorded (no `ldd` of the spike was kept) | `spikes/slint/Cargo.toml` |
 
@@ -240,67 +253,56 @@ At run time all native frontends load libraries with `dlopen`, so a missing one 
 
 Without a GPU zelazo uses the CPU renderer (`ZELAZO_RENDERER=cpu`, chosen by itself when no adapter works) and, last in the wgpu plan, a software adapter (`ZELAZO_GPU_SOFTWARE=1`); the benchmark matrix covers `cpu`, `lavapipe` and `gl-software`. wgpu needs Vulkan 1.1 or GL ES 3.0 / GL 3.3; a GL ES 2 driver (Vivante GC2000) is not enough for it, which glow covers (`docs/results/PERFORMANCE_ANALYSIS.md` section 6). Window tests need Xvfb, `xdotool` and ImageMagick (`just test-window`); aarch64 tests need `qemu-user`; profiling uses `samply` and `perf`.
 
-
 ## 11. Themes and styling
 
-Read in the sources of the versions named here; egui 0.37.0 and iced 0.14 are in the registry and the spikes pin them, gpui-component was read at 0.9.1 (the spike is on 0.11.0 now, so its column may have drifted) and Rune at the revision of `spikes/rune/vendor/rune`. Slint is not in this table: its sources are not in the registry of this machine, so its cells could not be checked. A cell the sources do not show is `?`.
+Read in the sources of the versions named above (egui 0.37.0, iced 0.14); gpui-component was read at 0.9.1 (the spike is on 0.11.0 now, so its column may have drifted); Slint from slint-reference (1.18), not from its sources, so many cells are `?`.
 
-| dimension | zelazo | egui | iced | gpui-component | Rune |
+| dimension | zelazo | egui | iced | Slint | gpui |
 | --- | --- | --- | --- | --- | --- |
-| built-in themes | 3: dark, light, neon (`Builtin`) | 2: `Visuals::dark/light` | 22 (Light, Dark, Dracula, Nord, Solarized, Gruvbox, Catppuccin x4, Tokyo Night x3, Kanagawa x3, ...) | default light and dark (`default-theme.json`); more JSON themes in the git repo? | `Kit::neutral(dark)` and the brand theme `themes/opencode` |
-| follow the OS dark/light setting | yes: `Task::follow_system_theme(light, dark)` and `--theme system`, from winit `ThemeChanged` (Windows, macOS) and the XDG portal's `color-scheme` with the `system-preferences` feature (Linux) | yes, `ThemePreference::System` reads `raw.system_theme` every frame | yes, `system::theme_changes()` subscription, `Base::default(Mode)` | on request: `Theme::sync_system_appearance` called by the app | yes, `cx.system_dark()` re-runs the view |
-| live switch without restart | yes, `Task::set_theme`, protocol `set` with a built-in or TOML theme | yes, `ctx.set_theme`, `set_style_of` | yes, `theme()` of the app | yes, `Theme::change` | yes, the kit is a value |
-| color roles | 21 required: background, surface, surface_variant, on_surface(_muted), accent, secondary, danger, warning, success, info (each with its `on_` text color), border, focus_ring, shadow, selection; app tokens free | no primary/success: selection, hyperlink, `warn_fg`, `error_fg`, panel/window/faint/extreme/code fills | `Palette` of 6 (background, text, primary, success, warning, danger) -> `Extended` adds secondary, each with weak/base/strong and text pairs | ~135 `ThemeColor` fields: primary, secondary, danger, warning, success, info (each base/hover/active/foreground), per-component (button, list, table, tab, sidebar, scrollbar, title/status bar, chart) | ~70: bg/text/icon/border at several strengths, surface levels, success/warning/danger/info as `StateColors` |
-| surface levels | background, surface, surface_variant | panel, window, faint, extreme, code | background weak/base/strong (`Extended`) | background, popover, sidebar, muted, list/table rows | surface base/weak/raised/float/disabled |
-| typography | 5 required `type.*` (body, caption, title, heading, mono: family, size, weight, line height, spacing, italic), app adds more | `text_styles` map (Small, Body, Button, Heading, Monospace, named) | none in the theme (app default size) | font family/size, mono, `typography_tokens` | 12 `Type` styles |
-| spacing, control sizes, density | `space.*` (xs..xl); control sizes as optional `space.control_height`, `control_padding_y`, `mark`, `switch_*`, `table_row`, `table_header`, `tree_row`, `tree_indent` (`ControlSizes`, `ViewCx::controls`; 32, 6, 18, 36x20/14, 26, 30, 24, 16 in the bundled themes), so a touch theme has 48 px targets; a table and a tree take their own `row_height` | `Spacing` (item spacing, button padding, `interact_size`, slider and combo widths) | per-widget `Style` | `spacing_tokens`, per-component `Size` xs/sm/md/lg | radius and numbers in the theme JSON |
-| radii, borders | `radius.*` (sm, md, lg, full) or literal px, pictures and videos cut to them; border width per node (`Style::border_width`), default constant | corner radius per state, window and menu radius, strokes | per-widget `Style` | `radius`, `radius_lg`, `radius_tokens` | `Radius` |
-| shadows / elevation | `elevation.*` (none, low, high), one layer | window and popup shadow | per-widget `Style` shadow | `shadow_tokens` | multi-layer `Elevation` (raised, floating, overlay, per control) |
-| focus ring | theme `focus_ring_width`/`offset`, `color.focus_ring`, per node `FocusRing` | no separate ring? | per-widget (`Status::Focused` of a text input) | `ring` color | `border_focus` |
-| motion | `motion.*` (none, ease, spring), `default_motion = none`; the system's reduced motion (portal `reduced-motion` or GNOME `enable-animations`, `ZELAZO_REDUCED_MOTION`) makes every motion jump | one `animation_time` | none in the theme | `MotionTokens` (durations, easings, springs) and `reduce_motion` | rune-motion with system reduced motion |
-| widget variants and overrides | `ButtonKind` Primary/Secondary/Ghost/Danger; `FieldLook` for text fields; otherwise replace the node's `Style` | per widget (`Button::fill`), `ui.style_mut()` | `Catalog` + `.style(\|theme, status\|)` closures; button primary/secondary/success/warning/danger/text/background/subtle | widget properties (`primary`, `colorize-icon`) | `ButtonVariant` Default/Primary/Secondary/Danger/Info/Success/Warning/Ghost/Link/Text/Custom | variants in kit widgets |
-| state styles | `-hover`/`-pressed`, `-selected` and `-disabled` color variants swapped by the scene (selected and disabled flow down to the descendants, `surface-selected-hover` chains); focus = ring; the checkbox and switch still pick their disabled colors in code | noninteractive/inactive/hovered/active/open + `disabled_alpha` | `Status` Active/Hovered/Pressed/Disabled (+Focused) per widget | hover/active per role | `hover`, `pressed`, `*_disabled` |
-| high contrast, contrast checks | WCAG check of 10 pairs at load (`CONTRAST_PAIRS`, warning `LowContrast`); built-in `high_contrast` theme (white on black, yellow accent, every pair above 7:1) | none | `readable()` picks legible text when generating | none | OKLCH scales |
-| theme from file, hot reload | TOML (`format`, `extends` a built-in theme or another file, `[light]` and `[dark]` in one file, `@color.x` aliases, validated, diagnostics with hints); protocol `set` with TOML or a path; `--theme brand.toml` and a window that loads it again when it or a file it extends changes (polled twice a second) | `Style` with the `serde` feature, no loader | `Palette` with `serde`, no loader | JSON `ThemeSet` (several light/dark themes per file), `ThemeRegistry::watch_dir` reloads on change (notify) | JSON embedded at build time |
-| derived palettes | `color.x/NN` opacity; in a theme file `lighter(c, n)`, `darker(c, n)`, `mix(a, b, n)`, `hover(c)`, `pressed(c)`, `weaker(c)`, `stronger(c)` in OKLCH, and `shades = ["accent"]` derives a seed's `-hover`, `-pressed`, `_weak` and `_strong`; the bundled themes keep hand-made values | none | `Extended::generate` in OKLCH (darken, lighten, mix, `readable`) | `apply_semantic_config` derives tokens | OKLCH, 12-step scales per hue |
-| scale and text size | display scale per window (`Harness::set_scale`, `--unscaled`) times an app zoom (Ctrl +, Ctrl -, Ctrl 0 in a window, 0.5 to 3 in browser steps, `window {zoom}`); no text-only scale | `set_zoom_factor`, Ctrl +/- (`zoom_with_keyboard`) | `scale_factor()` of the app | `font_size` in the theme | `Cx::zoom` |
-| per-subtree theme | yes, colors only: `cx.themed(&theme, |cx| ...)` paints a subtree (or a window's whole view) in another theme's colors, shadows, scheme and focus ring, the window's sizes, type and motion kept | yes, per `Ui` | yes, `Themer` widget | no (globals) | no (global) | kit passed as a value |
-| RTL | base direction per subtree (`ViewCx::directed`) or for the whole application (`Runtime::set_direction`, `ZELAZO_DIRECTION=rtl` to try one): text bidi by it, `Start` at the right, `row` reversed, columns started at the right, and with it most controls, menus, tabs, tables, trees, fields, calendars and range sliders with their arrow keys, the vertical scroll bar at the left (`TODO.md` lists those that are not: slider, progress bar, chart); the caret, hit-testing, a selection of several parts where the direction changes and the ellipsis follow right-to-left runs (never seen with a real RTL font, `TODO.md` Verify); no bidi cursor movement | no? | no? | no? | partial? |
-| icon theming | SVG as a mask in the text color around it, or the `foreground` of its node (`SvgSource::new`, `.colors()` keeps file colors) | `Image::tint` | svg `Style` color? | icon color via text color? | `Glyphs` icon set in the kit |
-| custom widgets with the theme | yes: same tokens; app tokens as constants (with a test that both themes define them) | read `ui.visuals()` | implement `Catalog` for the theme | read `cx.theme()` | read the kit |
-| tests and screenshots per theme | theme is an axis of screen keys (`screen__state__theme`), `tools/visual/screens.json`, gallery swept in every theme, `monkey` and the explorer switch themes, `dark_tokens.json` snapshot | manual (kittest per theme) | manual | manual | manual |
+| built-in themes | 3 (dark, light, neon) and a high contrast one | 2 | 22 | 4 styles (fluent, material, cupertino, cosmic), light and dark | light and dark, JSON themes |
+| follow the OS dark or light setting | ✓ `--theme system`, winit and the XDG portal (`system-preferences` feature on Linux) | ✓ | ✓ subscription | ✓ `color-scheme` | ◐ the app calls `sync_system_appearance` |
+| live switch without restart | ✓ `Task::set_theme` | ✓ | ✓ | ✓ | ✓ |
+| color roles | ✓ 21 required, each with its `on_` text color; app tokens free | ◐ no primary, success | ✓ `Palette` of 6, `Extended` | ◐ `Palette` global | ✓ about 135 per-component fields |
+| spacing, control sizes, density tokens | ✓ `space.*`, `ControlSizes` (a touch theme gets 48 px targets) | ✓ `Spacing` | ◐ per widget | ✗ per widget | ✓ `Size` xs to lg |
+| typography tokens | ✓ 5 required `type.*` | ✓ `text_styles` | ✗ | ? | ✓ |
+| radii, borders, shadows | ✓ tokens; one shadow layer | ✓ | ◐ per widget | ? | ✓ |
+| focus ring | ✓ theme token and per node | ✗ no separate ring | ◐ per widget | ? | ✓ |
+| motion tokens, system reduced motion | ✓ | ◐ one `animation_time` | ✗ | ? | ✓ |
+| state styles (hover, pressed, selected, disabled) | ✓ color variants swapped by the scene | ✓ | ✓ `Status` per widget | ✓ states in the DSL | ✓ |
+| high contrast, contrast check | ✓ WCAG check of 10 pairs at load, `high_contrast` theme, shown when the desktop asks for it | ✗ | ◐ `readable()` | ? | ✗ |
+| theme from a file, hot reload | ✓ TOML with `extends`, `[light]` and `[dark]`, reloaded when it changes | ◐ `serde`, no loader | ◐ `serde`, no loader | ◐ live preview of `.slint` | ✓ JSON `ThemeSet`, `watch_dir` |
+| derived palettes | ✓ OKLCH: `lighter`, `mix`, `shades`, `Theme::with_accent` | ✗ | ✓ `Extended::generate` | ? | ✓ |
+| OS accent color as a seed | ✓ `ViewCx::system_accent` | ✗ | ✗ | ? | ? |
+| app zoom and text scale | ✓ Ctrl +, Ctrl - (no text-only scale) | ✓ `set_zoom_factor` | ◐ `scale_factor()` of the app | ? | ✓ `font_size` |
+| per-subtree theme | ◐ colors only (`cx.themed`) | ✓ | ✓ `Themer` | ✓ globals | ✗ |
+| right to left | ◐ base direction per subtree or application, most controls mirrored, arrows that move the caret as they point; never seen with a real RTL font (`TODO.md`) | ✗ | ✗ | ? | ✗ |
+| icons follow the text color | ✓ SVG as a mask | ✓ `Image::tint` | ? | ✓ `colorize` | ? |
+| a screenshot per theme in tests | ✓ theme is an axis of screen keys, gallery swept in every theme | ✗ manual | ✗ manual | ✗ manual | ✗ manual |
 
-
-What zelazo's theming is missing, by usefulness for a desktop app and a touch application:
-
-1. A per-widget size (gpui-component's `Size` xs/sm/md/lg): the stock control heights, paddings, mark and switch sizes, table and tree rows are `space.*` tokens (a touch theme sets 48 px targets), and only a table and a tree take their own row height.
-2. The OS dark/light setting on Linux needs the `system-preferences` feature of `zelazo-shell` (zbus, off by default like `accessibility`); winit does not report it there, and without the feature `--theme system` stays on the dark theme. Following it is there: `Task::follow_system_theme(light, dark)`, `--theme system`, winit `ThemeChanged` on Windows and macOS, the portal's `color-scheme` on Linux.
-3. Container colors (a weaker fill of each role for a banner or a chip, as Material's `*_container`); `secondary`, `info`, the `on_` text color of every role and `ButtonKind::Danger` are there.
-4. A `-focused` color variant (focus is only the ring), and the disabled marks of the checkbox and switch, still picked in widget code; `-disabled` and `-selected` variants are there.
-5. The OS accent color as a seed (egui): `ViewCx::system_accent` gives the portal's `accent-color` (Linux, `system-preferences`), the DWM accent of Windows (`reg query`) or the `AppleAccentColor` of macOS (`defaults`), the last two read once at start, `Theme::with_accent(color)` derives the hover, pressed, `on_accent`, focus ring and selection colors from a seed (an application applies the OS accent with it); `Task::set_theme_choice(ThemeChoice::system(light, dark).following_accent())` makes the theme follow the OS accent (and its changes) by itself. Colors derived from a seed in OKLCH are there (`shades`, `lighter`, `mix`, ...).
-6. A subtree theme with its own sizes and type: `ViewCx::themed` takes only colors and the look of the theme, because layout, text measuring and carets read the window's theme.
-7. Smaller: a border width token, more than one shadow layer per elevation.
+What zelazo's theming still misses: a per-widget size (xs to lg) beyond the control tokens, container colors (a weaker fill of each role for a banner or a chip), a `-focused` color variant and the disabled marks of the checkbox and switch still picked in code, a subtree theme with its own sizes and type, a border width token and more than one shadow layer per elevation; `docs/TODO.md` is the list.
 
 ## 12. Feature matrix by area
 
-What zelazo has next to the toolkits that were checked in this repository. A cell is `yes`, `partial (what is missing)`, `no` or `?` (not checked here); the evidence of each row is the spike notes named in the last column, the generated performance tables, or zelazo's code and tests. Slint is mostly `?` because its spike only builds the `idle` and `ui` scenarios. The features of zelazo that were not compared with anything are listed in 12.2.
+What zelazo has next to the toolkits that were checked in this repository. A cell is ✓, ◐ (what is missing is told) or ✗ as in the legend above, `?` is not checked here; the evidence of each row is the spike notes named in the last column, the generated performance tables, or zelazo's code and tests. Slint is mostly `?` because its spike only builds the `idle` and `ui` scenarios. The features of zelazo that were not compared with anything are listed in 12.2.
 
 ### 12.1. Compared
 
-| feature | zelazo | egui | iced | gpui | Rune | evidence |
+| feature | zelazo | egui | iced | Slint | gpui | evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| renderers | CPU reference (vello_cpu), wgpu, glow (OpenGL ES 2.0 and 3.0, GL 3.3); the GPU output is verified against the CPU | wgpu and glow; CPU only through a third-party rasterizer | wgpu, tiny-skia | wgpu only | wgpu only | `REPORT.md` of each spike, `PERFORMANCE_ANALYSIS.md` section 6 |
-| idle draws nothing | yes, 0 frames | yes (9 frames in 10 s in `spikes/results-gpu`), but a focused `TextEdit` blinks and keeps repainting | yes (3 frames, then nothing) | yes (2 frames in 10 s) | yes (one frame, no caret blink) | `idle` rows of `DIFFERENCES_PERFORMANCE.md`, `REPORT.md` |
-| incremental frame (only changed nodes are laid out and drawn) | yes, checked against a from-scratch frame (`E-APP-005`) | no | partial (the widget tree is diffed; the view is rebuilt per message) | no (whole window on any change) | `?` (an `Unchanged` frame is detected) | `REPORT.md`, `ui_spot_*` and `card_spot_*` rows |
-| damage regions, partial present | yes (CPU and GPU) | no | tiny-skia only, and scrolling repaints nearly all | no | no mention | `REPORT.md`; `PERFORMANCE_ANALYSIS.md` for the software renderers of Slint and iced |
-| same pixels on x86_64 and aarch64 | yes (CPU renderer) | no (kittest snapshots depend on the rasterizer) | `?` | `?` | `?` (0 of 480 000 pixels differ between two renders on one machine) | `docs/results/VELLO_CPU_SPIKE.md`, `REPORT.md` |
-| video, many streams | yes (RGBA, NV12, I420, DMA-BUF planes) | partial (a texture per stream; `TextureHandle::set` allocates per update, 4 x 4k30 does not hold) | partial (the `shader` widget works; `image::Handle` leaks) | partial (BGRA copy per frame, 4 x 4k30 does not keep up) | partial (NV12 modelled, no zero-copy import on Linux) | `video_*` rows, `REPORT.md` |
-| large data | yes (1M-row virtual list, 5 MB editor) | partial (1M-row table at 60 fps; stock `TextEdit` 5 MB: slow typing, 1.2 GiB) | partial (no stock virtualization; own list and editor took 200-380 lines) | yes (cheap virtualization of a list and an editor) | partial (1M rows ok; 5 MB editor: String, 4.7 s per key) | `list_1m`, `editor_5mb`, `REPORT.md` |
-| work off the UI thread, and taking it back | yes: `Task::run`, `Task::stream`; `Task::named` drops the late answer of the older task of a name, `Task::cancel` cancels it, a stream learns that it was (`Sender::is_cancelled`) | no tasks of its own: a thread of the application and `request_repaint` | yes: `Task::abortable` gives a `Handle` to keep, `abort_on_drop` | yes: dropping the `Task` cancels it | `?` | tests `crates/zelazo-app/tests/named_tasks.rs`; `iced_runtime-0.14.0/src/task.rs:231`, `gpui-pre-scheduler-0.3.14/src/executor.rs:437`; no `spawn` in the sources of egui and eframe 0.37.0 |
-| frame diagnostics (time per stage, GPU time, overlay) | yes (`window` in the protocol, F12 overlay, GPU time through timestamp queries) | no (debug options only in debug builds) | no public counters; the overlay is an external tool | a profiler, an overlay and an inspector in the core; no draw-call or GPU counters | frame, commit and interaction instrumentation | `DEBUG.md` and `REPORT.md` of each spike |
-| headless tests and AI control | yes (tree, screenshots, key and index control, explorer, scenarios; the user points at a node for the agent) | yes (kittest, `egui_mcp`) | yes (`iced_test`) | yes (queries by id, role, label, value) | yes (`--snap`, `--tree`, `--script`) | section 7.1 |
-| hot reload | yes (theme and node properties live, subsecond patching, rebuild with replay) | yes (subsecond, about 1 s; a struct layout change corrupts memory silently) | failed in the spike; marked experimental | yes (about 1.7 s, keeps state; breaks on a struct layout change) | yes (about 1.0-1.2 s, state kept) | `LIVE.md` of each spike |
-| accessibility | AccessKit, off by default | AccessKit | none stock | AccessKit | AccessKit | `WIDGETS.md` |
+| CPU renderer | ✓ vello_cpu, the reference | ◐ third-party rasterizer | ✓ tiny-skia | ✓ software | ✗ | `REPORT.md` of each spike, `PERFORMANCE_ANALYSIS.md` section 6 |
+| GL and GLES fallback | ✓ glow, ES 2.0, ES 3.0, GL 3.3 | ✓ glow | ✗ | ✓ femtovg | ✗ | the same |
+| GPU output verified against the CPU | ✓ | ✗ | ✗ | ✗ | ✗ | `docs/results/VELLO_CPU_SPIKE.md` |
+| idle draws nothing | ✓ 0 frames | ◐ 9 frames in 10 s; a focused `TextEdit` keeps repainting | ✓ 3 frames, then nothing | ? | ✓ 2 frames in 10 s | `idle` rows of `DIFFERENCES_PERFORMANCE.md`, `REPORT.md` |
+| incremental frame (only changed nodes laid out and drawn) | ✓ checked against a from-scratch frame (`E-APP-005`) | ✗ | ◐ widget tree diffed, view rebuilt per message | ? | ✗ | `REPORT.md`, `ui_spot_*` and `card_spot_*` rows |
+| damage regions, partial present | ✓ CPU and GPU | ✗ | ◐ tiny-skia only | ◐ software renderer only | ✗ | `REPORT.md`; `PERFORMANCE_ANALYSIS.md` |
+| same pixels on x86_64 and aarch64 | ✓ | ✗ | ? | ? | ? | `docs/results/VELLO_CPU_SPIKE.md` |
+| video, many streams | ✓ | ◐ 4 x 4k30 does not hold | ◐ `image::Handle` leaks | ? | ◐ BGRA copy per frame | `video_*` rows, `REPORT.md` |
+| large data (1M rows, 5 MB editor) | ✓ | ◐ slow typing at 5 MB, 1.2 GiB | ◐ no stock virtualization; own list and editor 200-380 lines | ? | ✓ | `list_1m`, `editor_5mb`, `REPORT.md` |
+| work off the UI thread, and taking it back | ✓ `Task::run`, `Task::stream`, `Task::named`, `Task::cancel` | ✗ a thread of the application and `request_repaint` | ✓ `Task::abortable` | ? | ✓ dropping the `Task` cancels it | `crates/zelazo-app/tests/named_tasks.rs`; `iced_runtime-0.14.0/src/task.rs:231`, `gpui-pre-scheduler-0.3.14/src/executor.rs:437`; no `spawn` in egui and eframe 0.37.0 |
+| frame diagnostics (time per stage, GPU time, overlay) | ✓ | ✗ | ✗ external tool | ? | ◐ no draw-call or GPU counters | `DEBUG.md` and `REPORT.md` of each spike |
+| headless tests and AI control | ✓ | ✓ kittest, `egui_mcp` | ✓ `iced_test` | ◐ software renderer, MCP element tree | ✓ | section 7.1 |
+| hot reload | ✓ | ✓ | ✗ | ✓ live preview | ✓ | `LIVE.md` of each spike |
+| accessibility | ◐ AccessKit, off by default | ✓ | ✗ | ✓ | ✓ | `WIDGETS.md` |
 
 ### 12.2. Features of zelazo (not compared)
 
@@ -314,20 +316,21 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | gradients (linear, radial, conic), shadows, background blur, dashed and open borders, per-corner radii | yes |
 | transitions of colors, opacity and transforms without a view rebuild (ease, spring), reduced motion | yes |
 | lines, polygons, arcs, charts (line, bar, area) | yes |
-| SVG and raster images (PNG, JPEG, TIFF), tinting, mipmaps, pixelated sampling | yes |
+| SVG and raster images (PNG, JPEG, TIFF), tinting, mipmaps, pixelated sampling, borders that keep their size (nine-slice; edges stretched, not repeated) | yes |
 
 #### Text
 
 | feature | zelazo |
 | --- | --- |
-| rich text (bold, italic, code, links in one paragraph) | yes (`rich_text`: one shaped text with faces, sizes, colors, boxes and lines of its parts, links that Tab stops at; `selectable_text`: the same with selection and copying) |
+| rich text (bold, italic, code, links in one paragraph) | yes (`rich_text`: one shaped text with faces, sizes, colors, boxes and lines of its parts, links that Tab stops at, cut to one line or a few with `rich_text_with_overflow`; `selectable_text`: the same with selection and copying) |
 | shaping, wrapping, bidi, right-to-left areas | yes (parley, harfrust) |
 | ellipsis, line limit, clipping, ink drawn past the box | yes |
-| variable fonts, italic, system font fallback (CJK, symbols), own fonts | yes |
+| variable fonts, italic, system font fallback (CJK, symbols), own fonts, Han characters in the shapes of the application's language | yes |
 | glyphs in color (emoji of the system's fonts: `COLR` 0 and 1, `CBDT`, `sbix`), the same on the CPU, wgpu and OpenGL | yes (no emoji font is bundled; tried with small test fonts, not with a whole Segoe UI Emoji or Apple Color Emoji) |
-| text field and text area: selection (Tab into a field selects its text), undo and redo, password (never copied, a screen reader gets only its length), invalid state, read only, a limit of characters | yes (IME only tested with synthetic input) |
+| text field and text area: selection (Tab into a field selects its text), selected text dragged to move or copy it, also into another field (in the code editor within its text), undo and redo, password (never copied, a screen reader gets only its length), invalid state, read only, a limit of characters | yes (IME only tested with synthetic input) |
 | text field with a prefix, a suffix, icons or buttons in its box, a button that empties it (`input_group`); text at the left, in the middle or at the right | yes (a text area only at the left) |
 | hinted glyphs and advances on whole pixels per theme, to match another toolkit | yes |
+| OpenType features per text style (figures of one width, a slashed zero, no ligatures) | yes (`features` of a type token) |
 
 #### Input and interaction
 
@@ -335,9 +338,13 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | --- | --- |
 | focus: ring only from the keyboard, trapped in a modal, going round in an open menu or popover, forwarding, focus on show, reveal focused node, Tab goes on from where the focus was lost or the page was pressed, a search field that takes letters typed anywhere, Enter in a field pressing the default button | yes |
 | shortcuts, key releases, hold, press outside, pointer up wherever it ends | yes |
+| shortcuts on a Russian, Greek, Hebrew or Arabic layout (by the Latin letter of the key), Command and Option of a Mac in fields and editors (`apple_keys.rs`, same place) | yes (the Mac part never run on one) |
 | touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press; a swipe across a slider scrolls the page (as GTK 4.22.5, `gtkscrolledwindow.c`; `drag_across.rs` in `crates/zelazo-test/tests/all/`) | yes |
+| a list glides on after the fingers left the touchpad, on Linux too, which sends no momentum (`crates/zelazo-shell/src/session/touchpad.rs`) | yes |
 | keys nothing else wants scroll the box around the focus, or the largest one (arrows, page keys, Home, End; `scroll_keys.rs`, same place) | yes |
 | wheel: the box that scrolls keeps the wheel while it turns, Shift turns it sideways (`wheel_hold.rs`, same place) | yes |
+| rows that come or go above what the user reads do not move it, in lists, tables and trees (`keep_rows_in_view`; `held_rows.rs`, `held_table_rows.rs`, same place) | yes |
+| a press of the middle button makes the box under it follow the pointer, on Windows by default (`middle_scroll.rs`, same place) | yes |
 | on-screen keyboard of the application, page that pans for the keyboard | yes |
 | files dropped in; internal drag and drop; rubber-band selection; files dragged out | partial (files out only on X11, `Task::start_file_drag`) |
 | clipboard: text, files, content in several formats at once (a picture, HTML with its text; every format on Linux only); the primary selection of X11 and Wayland (selected text pasted by a middle click); native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal; on Windows the common dialogs through `powershell.exe`) |
@@ -345,20 +352,24 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | multiple windows, undocking a panel into its own window | yes |
 | the window at run time: size, place, maximized, full screen, above the others, to the front, a mark in the taskbar (`Task::window`) | yes (Wayland allows only size, maximized and full screen) |
 | a question before the window closes (`App::close_requested`) | yes |
+| the shape of the mouse pointer per node (`Element::cursor`): the shapes window systems share, or none at all; hidden while the user types | yes (not shapes of its own from a picture) |
 | the icon (from an SVG or an `.ico`), manifest and version information inside the Windows executable, the same icon in the title bar and the taskbar | yes (`zelazo-build`, without `rc.exe` or `windres`) |
 | an icon in the tray with a menu, the window hidden there instead of closed (`App::tray`) | yes (`tray` feature, off by default) |
 | progress and a count on the button of the taskbar (`Task::window`) | partial (only Windows) |
 | notifications and system sounds (`Task::notify`, `Task::play_sound`) | partial (not on macOS) |
+| the screen kept on while a film plays (`App::keep_awake`), released by a hidden window | yes (GNOME and KDE on X11 need the feature `system-preferences`) |
+| the application told that it is in the background and that memory is short (`App::window_changed`, `App::memory_low`) | yes (memory on Android only) |
 | one running instance | no (open decision 92) |
 | the size and place of the window for the next start (`WindowPlacement` of `App::on_close`), left out when its monitor is gone | yes (no place on Wayland) |
-| accessibility (AccessKit): roles, names, states, actions, which item of how many and the one the keys are at, per window; off at run time | yes (`accessibility` feature, off by default) |
+| accessibility (AccessKit): roles, names, states, actions (press, focus, set and step a value, open and close, scroll), which item of how many and the one the keys are at, modal dialogs, the language, per window; off at run time | yes (`accessibility` feature, off by default) |
 
 #### Themes, translations, tooling
 
 | feature | zelazo |
 | --- | --- |
-| theme tokens, built-in light, dark, neon and high contrast, theme files that extend one another, derived colors, following the system's dark mode, text scale, app zoom | yes |
+| theme tokens, built-in light, dark, neon and high contrast, theme files that extend one another, derived colors, following the system's dark mode, high contrast, caret blinking and double click time, text scale, app zoom | yes |
 | translations (Fluent, pseudolocalization), the language of the system at the first start | yes |
+| numbers, dates and sorting by the rules of a language (ICU4X, feature `locale`) | yes, the names in the date picker are English |
 | hot reload: theme and node properties live, subsecond patching, rebuild with replay | yes |
 | headless screenshots, tree dump, control by key or index, JSON-RPC and MCP | yes |
 | record and replay of messages, random input, UI explorer, mock services, parallel end-to-end scenarios | yes |
@@ -1063,6 +1074,7 @@ One-paragraph map: `App::view(&ViewCx) -> Element<Msg>` is rebuilt eagerly after
 **What it does**
 - `Renderer` (`crates/zelazo-shell/src/options.rs`): `Auto` (default), `Gpu` (wgpu), `Glow`, `Cpu` (vello_cpu frame into softbuffer), `CpuGl` (vello_cpu frame uploaded to a GL texture by glow); `ZELAZO_RENDERER=cpu|cpu-gl|gpu|wgpu|glow` overrides only `Auto` (`options.rs`).
 - `Auto` order (`crates/zelazo-shell/src/gfx.rs`, `wgpu_painter.rs`): wgpu (Vulkan, GL, ...) -> if no adapter, or the adapter is known to leave the window blank (Vivante GL, `gpu.blank_window()`), glow -> CPU. A wgpu surface with only sRGB formats keeps the CPU frame presented through `FramePresenter` (`wgpu_painter.rs`).
+- A renderer that fails while the window is open is replaced on the same window: by itself on a new device when it had drawn for a while, else by the next one (`crates/zelazo-shell/src/fallback.rs`, decision 115), with a diagnostic; the application keeps its state.
 - glow levels tried in order GLES 3.0, desktop GL 3.3, GLES 2.0, on Windows desktop GL first (`GlLevel::ALL`), each must create a context and build the programs (`glow.rs`); `ZELAZO_GL_API=gles3|gl|gles2` forces one. glutin: EGL on Linux and the BSDs, WGL on Windows.
 - Cargo features: `zelazo-shell` `default = ["wgpu", "glow", "wayland-csd", "live"]` (`accessibility` is opt-in), `wgpu = ["zelazo-gpu/wgpu"]`, `glow = ["zelazo-gpu/glow"]` (`crates/zelazo-shell/Cargo.toml`); `zelazo-gpu` `wgpu = ["dep:wgpu", "dep:pollster"]`, `glow = ["dep:glow", "dep:glutin", "dep:raw-window-handle"]`; the CPU renderer is always built. Asking for a renderer not built fails with an error naming the feature (`gfx.rs`). wgpu 30 with vulkan, gles, dx12, metal backends.
 - CPU renderer: vello_cpu 0.5 at the `Reference` SIMD level (`crates/zelazo-raster-cpu/src/level.rs`, `canvas.rs`); decision 71 in `docs/DECISIONS.md`, numbers in `docs/results/VELLO_CPU_SPIKE.md`.

@@ -316,3 +316,17 @@ fn repainting_only_the_damaged_regions_gives_the_frame_a_full_draw_gives() {
     assert!(result.is_identical(), "{result:?}");
     assert_ne!(full, bench.draw(&before).0);
 }
+
+#[test]
+fn a_picture_without_pixels_makes_no_texture() {
+    let Some(mut bench) = bench() else { return };
+    let empty = |width, height| picture(width, height, 0, false);
+    bench.assets = MemoryAssets::default()
+        .with("none", empty(0, 0))
+        .with("flat", empty(8, 0))
+        .with("thin", empty(0, 8));
+    let places = ["none", "flat", "thin"].into_iter().zip([10.0, 80.0, 150.0]);
+    let scene = list(places.map(|(source, x)| media(Rect::new(x, 10.0, 60.0, 40.0), source, None)));
+    let (_, stats) = bench.draw(&scene);
+    assert_eq!((stats.textures, stats.missing_media), (0, 3));
+}

@@ -2,11 +2,14 @@
 
 use std::borrow::Cow;
 
-use parley::{BaseDirection, FontFamily, FontStyle, FontWeight, Layout, LineHeight, OverflowWrap, StyleProperty};
+use parley::{
+    BaseDirection, FontFamily, FontFeatures, FontStyle, FontWeight, Layout, LineHeight, OverflowWrap, StyleProperty,
+    setting::{FontFeature, Tag},
+};
 use zelazo_theme::Typography;
 
 use super::{TextEngine, Words};
-use crate::{fonts::family_css, pixel::Spacing};
+use crate::{fonts::family_css, han::has_han, pixel::Spacing};
 
 impl TextEngine {
     pub(crate) fn build(&mut self, text: &str, typography: &Typography) -> Layout<()> {
@@ -27,7 +30,7 @@ impl TextEngine {
         builder.set_base_direction(base);
         builder.push_default(StyleProperty::FontFamily(FontFamily::Source(Cow::Owned(family_css(
             &typography.family,
-            &self.added,
+            &self.tried,
         )))));
         builder.push_default(StyleProperty::FontSize(typography.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(f32::from(typography.weight))));
@@ -37,8 +40,14 @@ impl TextEngine {
         if words == Words::Broken && Spacing::of(typography).is_none() {
             builder.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
         }
+        if let Some(han) = self.han.filter(|_| has_han(text)) {
+            builder.push_default(StyleProperty::Locale(han.language()));
+        }
         if typography.italic {
             builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
+        }
+        if !typography.features.is_empty() {
+            builder.push_default(StyleProperty::FontFeatures(features(&typography.features)));
         }
         for part in &typography.parts {
             let end = text.floor_char_boundary(part.end as usize);
@@ -46,7 +55,7 @@ impl TextEngine {
             if range.is_empty() {
                 continue;
             }
-            let family = FontFamily::Source(Cow::Owned(family_css(&part.family, &self.added)));
+            let family = FontFamily::Source(Cow::Owned(family_css(&part.family, &self.tried)));
             let style = if part.italic {
                 FontStyle::Italic
             } else {
@@ -59,8 +68,16 @@ impl TextEngine {
                 range.clone(),
             );
             builder.push(StyleProperty::FontStyle(style), range.clone());
+            if part.features != typography.features {
+                builder.push(StyleProperty::FontFeatures(features(&part.features)), range.clone());
+            }
             builder.push(StyleProperty::LineHeight(LineHeight::Absolute(part.line_height)), range);
         }
         builder.build(text)
     }
+}
+
+fn features(named: &[zelazo_theme::FontFeature]) -> FontFeatures<'static> {
+    let feature = |named: &zelazo_theme::FontFeature| FontFeature::new(Tag::new(&named.tag()), named.value());
+    FontFeatures::List(named.iter().map(feature).collect())
 }

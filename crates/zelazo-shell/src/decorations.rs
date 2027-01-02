@@ -22,7 +22,7 @@ pub(crate) fn own(event_loop: &ActiveEventLoop, options: &WindowOptions) -> bool
 }
 
 #[cfg(all(target_os = "linux", feature = "wayland"))]
-fn system_decorates(event_loop: &ActiveEventLoop) -> bool {
+pub(crate) fn system_decorates(event_loop: &ActiveEventLoop) -> bool {
     use winit::platform::wayland::ActiveEventLoopExtWayland;
     if !event_loop.is_wayland() {
         return true;
@@ -51,10 +51,7 @@ mod wayland {
         globals::{GlobalListContents, registry_queue_init},
         protocol::wl_registry,
     };
-    use winit::{
-        event_loop::ActiveEventLoop,
-        raw_window_handle::{HasDisplayHandle, RawDisplayHandle},
-    };
+    use winit::event_loop::ActiveEventLoop;
 
     /// The global of xdg-decoration (`zxdg_decoration_manager_v1`): a compositor that offers it draws title bars for
     /// windows that ask (KDE, sway, wlroots); GNOME's and weston do not offer it.
@@ -75,15 +72,8 @@ mod wayland {
     }
 
     pub(super) fn offers_server_decorations(event_loop: &ActiveEventLoop) -> Result<bool, String> {
-        let handle = event_loop.display_handle().map_err(|error| error.to_string())?;
-        let RawDisplayHandle::Wayland(display) = handle.as_raw() else {
-            return Err("the event loop has no Wayland display".to_owned());
-        };
-        // SAFETY: the display belongs to winit's event loop, which outlives this connection; a foreign display is not
-        // closed when the connection is dropped.
-        let backend =
-            unsafe { wayland_backend::client::Backend::from_foreign_display(display.display.as_ptr().cast()) };
-        let connection = Connection::from_backend(backend);
+        let connection =
+            crate::wayland_display::connection(event_loop)?.ok_or("the event loop has no Wayland display")?;
         let (globals, _queue) = registry_queue_init::<Probe>(&connection).map_err(|error| error.to_string())?;
         Ok(globals
             .contents()

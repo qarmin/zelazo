@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod answer;
+mod awake;
 mod capture;
 mod cursor;
 mod events;
@@ -33,6 +34,7 @@ mod pacing;
 mod paint;
 mod parked;
 mod placement;
+mod recover;
 mod requests;
 mod resize;
 mod safe_area;
@@ -63,8 +65,8 @@ type Answer = mpsc::Sender<Option<String>>;
 pub(crate) enum ShellEvent {
     TasksFinished,
     Request(String, Answer),
-    /// The render thread of a window is done with the frame it was given.
-    Frame(zelazo_ir::WindowId, Result<Report, GpuError>),
+    /// The render thread of a window is done with the frame it was given; the number is `Reporter::painter`.
+    Frame(zelazo_ir::WindowId, u32, Result<Report, GpuError>),
     /// The desktop's dark mode or reduced motion setting, as the portal tells it.
     Preference(crate::preferences::Preference),
     /// The theme file of `WindowOptions::theme_file` changed and was loaded again.
@@ -97,6 +99,7 @@ impl From<accesskit_winit::Event> for ShellEvent {
 
 struct Handler<A: App> {
     session: Session<A>,
+    keyboard: crate::keyboard::Keyboard,
     options: WindowOptions,
     gfx: Option<Gfx>,
     /// Android took the window's surface, `gfx` keeps the painter for the next `resumed`.
@@ -139,6 +142,7 @@ struct Handler<A: App> {
     last_shown: Option<Instant>,
     /// What the view is told of the main window's frame (`ViewCx::window_frame`).
     own_decorations: bool,
+    frame_pointer: crate::frame_pointer::FramePointer,
     /// As last seen by `follow_placement`.
     fullscreen: bool,
     /// The size a window that is not resizable asked for, and the last size it was warned about.
@@ -148,8 +152,11 @@ struct Handler<A: App> {
     report: Option<Vec<String>>,
     /// The caret area the input method was told last; `None` while it is switched off.
     ime: Option<Rect>,
+    /// The input method was composing when it last told of something.
+    ime_composing: bool,
     pacing: pacing::Pacing,
     visibility: visibility::Visibility,
+    awake: crate::awake::Awake,
     #[cfg(windows)]
     taskbar: crate::taskbar::Taskbar,
     /// The update after which the tray was last brought up to date.
@@ -260,6 +267,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             self.session.harness_mut().set_text_scale(scale);
             self.stale = true;
         }
+        self.set_suspended(false);
         if let Some(gfx) = &mut self.gfx {
             if std::mem::take(&mut self.surface_released) {
                 match gfx.link.resume(&gfx.window) {
@@ -274,6 +282,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         }
         let asked = self.session.harness().window();
         self.own_decorations = crate::decorations::own(event_loop, &self.options);
+        self.frame_pointer = crate::frame_pointer::FramePointer::new(event_loop);
         let position = if self.options.monitor.is_some() {
             self.options.position
         } else {
@@ -296,6 +305,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             proxy: crate::render::Reporter {
                 proxy: self.proxy.clone(),
                 window: zelazo_ir::WindowId::MAIN,
+                painter: 0,
             },
             identity: crate::identity::Identity {
                 icon: self.options.icon.as_ref(),
@@ -367,6 +377,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     /// must be gone before that, and `resumed` makes it again.
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         if cfg!(target_os = "android") {
+            self.set_suspended(true);
             self.release_timers();
             self.stale = true;
             // The window's surface must be gone before the system takes the window; a painter that can keep its
@@ -380,9 +391,17 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         }
     }
 
+    fn memory_warning(&mut self, _event_loop: &ActiveEventLoop) {
+        self.session.harness_mut().memory_low();
+        self.request_frame_if_needed();
+    }
+
     /// The windows go while the loop can still tell the system: tasks that run on are waited for after it, and until
     /// then a window dropped later would stay on the screen, dead.
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        // Its objects live on winit's connection to the display, which closes with the loop.
+        self.frame_pointer = crate::frame_pointer::FramePointer::default();
+        self.awake = crate::awake::Awake::default();
         #[cfg(feature = "accessibility")]
         {
             self.access = None;
@@ -392,6 +411,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, winit: WindowId, event: WindowEvent) {
+        self.follow_frame_pointer();
         match self.window_of(winit) {
             Some(zelazo_ir::WindowId::MAIN) | None => {
                 self.this_window_event(event_loop, event);
@@ -403,6 +423,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
 
     /// The only reason to wake without an event is the caret's next blink.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.follow_frame_pointer();
         // A quit changes nothing on screen, so no frame would come to see it after the event that asked.
         if self.session.harness_mut().take_quit() {
             self.close(event_loop);
@@ -411,13 +432,15 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         self.apply_window_asks();
         self.follow_tray();
         self.sync_windows(event_loop);
+        self.follow_awake(event_loop);
         self.wait_for_what_comes(event_loop);
         self.request_frames_of_other_windows();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: ShellEvent) {
+        self.follow_frame_pointer();
         let window = match &event {
-            ShellEvent::Frame(id, _) => Some(*id),
+            ShellEvent::Frame(id, ..) => Some(*id),
             #[cfg(all(target_family = "wasm", feature = "wgpu"))]
             ShellEvent::PainterMade(id) => Some(*id),
             #[cfg(feature = "accessibility")]

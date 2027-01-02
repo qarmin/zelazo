@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::nine_slice::NineSlice;
+
 /// How a picture of one shape goes into a box of another (CSS `object-fit`, Qt `Image.fillMode`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -13,6 +15,9 @@ pub enum MediaFit {
     Contain,
     /// As small as covers the whole box, centred; what sticks out is cut off (`PreserveAspectCrop`).
     Cover,
+    /// An image only: its corners keep their size, its edges and middle fill the rest of the box. A video is drawn as
+    /// with `Fill`.
+    Sliced(NineSlice),
 }
 
 impl MediaFit {
@@ -24,7 +29,7 @@ impl MediaFit {
         }
         let (across, down) = (w / width as f32, h / height as f32);
         let scale = match self {
-            Self::Fill => return rect,
+            Self::Fill | Self::Sliced(_) => return rect,
             Self::Contain => across.min(down),
             Self::Cover => across.max(down),
         };
@@ -32,11 +37,35 @@ impl MediaFit {
         [x + (w - drawn_w) / 2.0, y + (h - drawn_h) / 2.0, drawn_w, drawn_h]
     }
 
-    pub fn bits(self) -> u8 {
+    /// Width and height of a picture `size` pixels large in the box `rect`, the whole of it at the scale its pixels are
+    /// seen at: of a sliced one at the scale of its corners.
+    pub fn drawn(self, rect: [f32; 4], size: (u32, u32)) -> (f32, f32) {
+        let [_, _, width, height] = self.place(rect, size);
         match self {
-            Self::Fill => 0,
-            Self::Contain => 1,
-            Self::Cover => 2,
+            Self::Sliced(slice) => slice.drawn(width, height),
+            Self::Fill | Self::Contain | Self::Cover => (width, height),
+        }
+    }
+
+    /// The same for a box `factor` times as large.
+    #[must_use]
+    pub fn scaled(self, factor: f32) -> Self {
+        match self {
+            Self::Sliced(slice) => Self::Sliced(slice.scaled(factor)),
+            Self::Fill | Self::Contain | Self::Cover => self,
+        }
+    }
+
+    /// Everything that tells two apart, for a digest.
+    pub fn bits(self) -> [u64; 3] {
+        match self {
+            Self::Fill => [0; 3],
+            Self::Contain => [1, 0, 0],
+            Self::Cover => [2, 0, 0],
+            Self::Sliced(slice) => {
+                let [borders, size] = slice.bits();
+                [3, borders, size]
+            }
         }
     }
 }

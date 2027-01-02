@@ -22,6 +22,8 @@ const MASK: char = '\u{2022}';
 /// The scroll request of a field that lost focus: it shows the start of its value, like a browser's input. It differs
 /// from every caret request, so the caret is revealed again when focus comes back.
 const BACK_TO_START: u64 = u64::MAX;
+/// The scroll request of a field that Ctrl+A selected whole, which scrolls nothing; the caret is revealed by the next one.
+pub(crate) const ALL_SELECTED: u64 = u64::MAX - 1;
 
 zelazo_ir::named_enum! {
     /// What a field draws over its text; the name ends the node's key.
@@ -30,6 +32,7 @@ zelazo_ir::named_enum! {
         Composition => "composition",
         ActiveSegment => "composition-active",
         Caret => "caret",
+        Drop => "drop",
     }
 }
 
@@ -67,6 +70,19 @@ impl Shown {
     /// The selected bytes of `text`, `None` without a selection.
     pub fn selected(&self) -> Option<Range<usize>> {
         (self.caret != self.anchor).then(|| self.caret.min(self.anchor)..self.caret.max(self.anchor))
+    }
+}
+
+impl Shown {
+    /// `value` with a caret at the byte `at`.
+    pub(crate) fn at(value: &str, at: usize) -> Self {
+        Self {
+            text: value.to_owned(),
+            caret: at,
+            anchor: at,
+            composed: None,
+            segment: None,
+        }
     }
 }
 
@@ -265,8 +281,11 @@ impl TextInput<'_> {
         } else if self.invalid {
             style.border = Some(look.invalid.clone());
         }
+        let drop = self.drop_mark(&look);
         look.padding.left += self.text_shift(&look, shown.as_ref());
-        let marks = shown.as_ref().map_or_default(|shown| self.marks(shown, &look));
+        let marks = shown
+            .as_ref()
+            .map_or_default(|shown| self.marks(shown, &look, Mark::Caret));
         let (selection, caret): (Vec<_>, Vec<_>) = marks.into_iter().partition(|(is_caret, _)| !is_caret);
         let children = selection
             .into_iter()
@@ -280,7 +299,8 @@ impl TextInput<'_> {
                     .map(|(_, element)| element)
                     .zip([popup])
                     .map(|(caret, popup)| caret.with_children(popup)),
-            );
+            )
+            .chain(drop);
         let reveal = match &shown {
             Some(shown) => self.reveal(shown, &look),
             None if from_right => {
@@ -351,21 +371,34 @@ impl TextInput<'_> {
         }
     }
 
+    /// Where selected text dragged over the field would go, with or without the focus.
+    fn drop_mark<Msg>(&self, look: &FieldLook) -> Option<Element<Msg>> {
+        let at = self.cx.text_drop(self.key)?;
+        let shown = self.veiled_shown(Shown::at(&self.value, at));
+        let mut look = look.clone();
+        look.padding.left += self.text_shift(&look, Some(&shown));
+        let (_, mark) = self.marks(&shown, &look, Mark::Drop).pop()?;
+        Some(mark)
+    }
+
     /// `None` without focus.
     fn shown(&self) -> Option<Shown> {
-        let shown = shown_with_focus(self.cx, self.key, &self.value)?;
+        shown_with_focus(self.cx, self.key, &self.value).map(|shown| self.veiled_shown(shown))
+    }
+
+    fn veiled_shown(&self, shown: Shown) -> Shown {
         if !self.masked {
-            return Some(shown);
+            return shown;
         }
         // Every character became a dot, so a place in the text is that many dots in.
         let dots = |byte: usize| byte_to_char(&shown.text, byte) * MASK.len_utf8();
-        Some(Shown {
+        Shown {
             caret: dots(shown.caret),
             anchor: dots(shown.anchor),
             composed: shown.composed.as_ref().map(|range| dots(range.start)..dots(range.end)),
             segment: shown.segment.as_ref().map(|range| dots(range.start)..dots(range.end)),
             text: self.veiled(&shown.text),
-        })
+        }
     }
 
     /// Where a focused field must be scrolled so that its caret shows. The request number changes with the caret
@@ -374,6 +407,9 @@ impl TextInput<'_> {
         if shown.text.is_empty() {
             // In sight in a field of any width, so the view is not built once more for the width of a new one.
             return Some((0, 0.0));
+        }
+        if self.cx.is_all_selected(self.key) {
+            return Some((ALL_SELECTED, self.cx.scroll(self.key).x as f32));
         }
         let offsets = self.cx.caret_offsets(&shown.text, look.typography.as_str())?;
         let width = self.cx.viewport(self.key)?.width;
@@ -392,8 +428,8 @@ impl TextInput<'_> {
     }
 
     /// The selection box, the line under composed text and the caret (flagged `true`) of a focused field, placed
-    /// with the offsets of the shaped text; nothing without a text engine.
-    fn marks<Msg>(&self, shown: &Shown, look: &FieldLook) -> Vec<(bool, Element<Msg>)> {
+    /// with the offsets of the shaped text; nothing without a text engine. `caret` is what the last mark is named.
+    fn marks<Msg>(&self, shown: &Shown, look: &FieldLook, caret: Mark) -> Vec<(bool, Element<Msg>)> {
         let Some(offsets) = self.cx.caret_offsets(&shown.text, look.typography.as_str()) else {
             return Vec::new();
         };
@@ -461,10 +497,9 @@ impl TextInput<'_> {
             let parts = range.map_or_default(boxes).into_iter().enumerate();
             marks.extend(parts.map(|(part, (from, to))| (false, mark(which, part, from, to - from, across, fill))));
         }
-        let caret = x_of(shown.caret);
         marks.push((
             true,
-            mark(Mark::Caret, 0, caret, CARET_WIDTH, whole, look.caret_color()),
+            mark(caret, 0, x_of(shown.caret), CARET_WIDTH, whole, look.caret_color()),
         ));
         marks
     }

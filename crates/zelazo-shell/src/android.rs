@@ -14,7 +14,7 @@ const LOG_TAG: &str = "zelazo";
 /// renderer on the emulator (the GPU drivers of its host crash) where `options.renderer` is `Auto`. Errors are logged.
 ///
 /// Ends the process when the application quits: Android starts the next activity in the process that is still there,
-/// and winit makes only one event loop in a process (`EXTERNAL_DEPS.md` WI-17).
+/// and winit makes only one event loop in a process (`EXTERNAL_DEPS.md` winit).
 pub fn run<A>(app: AndroidApp, application: A, options: WindowOptions) -> !
 where
     A: App,

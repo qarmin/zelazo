@@ -171,3 +171,23 @@ fn a_theme_that_follows_the_accent_takes_the_system_accent_and_keeps_following_t
     );
     h.assert_clean();
 }
+
+#[test]
+fn a_followed_system_that_shows_high_contrast_gets_the_theme_for_it_without_the_accent() {
+    let mut h = Harness::new(Themed).size(200, 100).theme(Theme::neon());
+    h.set_high_contrast(true);
+    assert_eq!(theme(&h), "neon", "not followed");
+    h.set_system_scheme(Some(Scheme::Light));
+    h.set_system_accent(Some(Color::rgb(255, 0, 128)));
+    h.send(Msg::FollowAccent);
+    assert_eq!(theme(&h), "high_contrast");
+    let accent = |h: &Harness<Themed>| h.runtime().theme().color.get("accent").copied();
+    assert_eq!(accent(&h), Theme::high_contrast().color.get("accent").copied());
+    h.set_high_contrast(false);
+    assert_eq!(theme(&h), "light");
+    assert_eq!(accent(&h), Some(Color::rgb(255, 0, 128)), "it is followed again");
+    h.set_high_contrast(true);
+    h.set_system_scheme(Some(Scheme::Dark));
+    assert_eq!(theme(&h), "high_contrast");
+    h.assert_clean();
+}

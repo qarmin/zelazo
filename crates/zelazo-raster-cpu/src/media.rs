@@ -1,9 +1,9 @@
-use std::{collections::HashMap, ops::Range, sync::Arc};
+use std::{ops::Range, sync::Arc};
 
 use vello_cpu::{Pixmap, kurbo::Affine, peniko::ImageQuality};
-use zelazo_ir::{MediaFit, Sampling};
+use zelazo_ir::{MediaFit, NineSlice, Sampling};
 use zelazo_layout::Rect;
-use zelazo_scene::{Command, Radii, Rgba8Image};
+use zelazo_scene::{Command, Op, Radii, Rgba8Image};
 use zelazo_theme::Color as ThemeColor;
 use zelazo_video::{PixelFormat, VideoFrame};
 
@@ -12,6 +12,7 @@ use crate::{
     canvas::{Edges, tiles_around},
     missing::missing_asset,
     pixel::new_pixmap,
+    recent::{Limits, Recent},
     renderer::{Pass, Surface},
 };
 
@@ -19,10 +20,11 @@ use crate::{
 /// the later one in f32 as it does in the GPU's and the old exact arithmetic.
 const TIE_NUDGE: f64 = 1.0 / 1024.0;
 
-/// Passes a premultiplied image is kept after its last use.
-const KEEP_PASSES: u64 = 8;
-/// The premultiplied images kept at most, in bytes: a few report pages of a 1024x1280 window.
-const MAX_KEPT_BYTES: usize = 64 << 20;
+/// Premultiplied images, a few report pages of a 1024x1280 window.
+const LIMITS: Limits = Limits {
+    passes: Some(8),
+    bytes: 64 << 20,
+};
 
 /// Straight-alpha RGBA of an image, a canvas or a video frame converted from YUV.
 pub(crate) struct Pixels<'a> {
@@ -73,27 +75,25 @@ struct PictureKey {
     tint: [u8; 4],
 }
 
-/// The premultiplied pixmaps of images (not of video frames, whose buffers change under one address), made once and
-/// kept while they are drawn: converting a page of a million pixels for every frame of a swipe is not free.
+/// A premultiplied pixmap and the image it was made of.
 struct Kept {
     pixmap: Arc<Pixmap>,
-    used: u64,
     _image: Arc<Rgba8Image>,
 }
 
-#[derive(Default)]
-pub(crate) struct Pictures {
-    kept: HashMap<PictureKey, Kept>,
-    bytes: usize,
-    pass: u64,
+/// The premultiplied pixmaps of images (not of video frames, whose buffers change under one address), made once and
+/// kept while they are drawn: converting a page of a million pixels for every frame of a swipe is not free.
+pub(crate) struct Pictures(Recent<PictureKey, Kept>);
+
+impl Default for Pictures {
+    fn default() -> Self {
+        Self(Recent::new(LIMITS))
+    }
 }
 
 impl Pictures {
     pub(crate) fn next_pass(&mut self) {
-        self.pass += 1;
-        let oldest = self.pass.saturating_sub(KEEP_PASSES);
-        self.kept.retain(|_, kept| kept.used >= oldest);
-        self.bytes = self.kept.values().map(|kept| pixmap_bytes(&kept.pixmap)).sum();
+        self.0.next_pass();
     }
 
     pub(crate) fn get(&mut self, image: &Arc<Rgba8Image>, tint: ThemeColor) -> Option<Arc<Pixmap>> {
@@ -102,28 +102,20 @@ impl Pictures {
             size: (image.width, image.height),
             tint: [tint.r, tint.g, tint.b, tint.a],
         };
-        if let Some(kept) = self.kept.get_mut(&key) {
-            kept.used = self.pass;
+        if let Some(kept) = self.0.get(&key) {
             return Some(Arc::clone(&kept.pixmap));
         }
         let pixmap = Arc::new(picture(&Pixels::of_image(image), tint, None)?);
-        let bytes = pixmap_bytes(&pixmap);
-        if self.bytes + bytes > MAX_KEPT_BYTES {
-            self.kept.clear();
-            self.bytes = 0;
-        }
-        self.bytes += bytes;
         let kept = Kept {
             pixmap: Arc::clone(&pixmap),
-            used: self.pass,
             _image: Arc::clone(image),
         };
-        self.kept.insert(key, kept);
+        self.0.insert(key, kept, pixmap_bytes(&pixmap));
         Some(pixmap)
     }
 }
 
-fn pixmap_bytes(pixmap: &Pixmap) -> usize {
+pub(crate) fn pixmap_bytes(pixmap: &Pixmap) -> usize {
     pixmap.data_as_u8_slice().len()
 }
 
@@ -155,7 +147,22 @@ pub(crate) fn draw_or_missing(
         fill(surface, rect, Radii::ZERO, ThemeColor::rgba(255, 0, 255, 90));
         return;
     };
-    draw_pixmap(surface, (rect, fit), sampling, pixmap);
+    match fit {
+        MediaFit::Sliced(slice) if matches!(command.op, Op::Image { .. }) => {
+            draw_sliced(surface, rect, slice, sampling, pixmap);
+        }
+        _ => draw_pixmap(surface, (rect, fit), sampling, pixmap),
+    }
+}
+
+fn draw_sliced(surface: &mut Surface<'_>, rect: Rect, slice: NineSlice, sampling: Sampling, pixmap: &Arc<Pixmap>) {
+    let texels = (u32::from(pixmap.width()), u32::from(pixmap.height()));
+    let boxed = [rect.x, rect.y, rect.width, rect.height];
+    for piece in slice.pieces(boxed, texels, sampling == Sampling::Linear) {
+        let [x, y, width, height] = piece.area;
+        let area = Rect::new(x, y, width, height);
+        draw_placed(surface, (area, MediaFit::Fill), piece.picture, sampling, pixmap);
+    }
 }
 
 /// `pixmap` placed in `rect` as `fit` says, sampled as `sampling` says.
@@ -223,7 +230,7 @@ impl Axis {
     /// The place of `source` texels in `start` and `length`, moved by less than the error `f32` has there anyway, so
     /// that the texel position under every pixel centre is an exact `f32`: `vello_cpu` adds the step from pixel to
     /// pixel in `f32` from where a run starts, and a run starts elsewhere when a region is repainted or something
-    /// opaque lies over a part of the picture (`EXTERNAL_DEPS.md` VC-19).
+    /// opaque lies over a part of the picture (`EXTERNAL_DEPS.md` `vello_cpu`).
     fn exact((start, length): (f64, f32), source: f32, shown: (f32, f32), surface: f32) -> Self {
         let step = f64::from(source) / f64::from(length);
         let seen = (f64::from(shown.0.max(0.0)), f64::from(shown.1.min(surface)));

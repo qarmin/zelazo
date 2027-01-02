@@ -97,6 +97,13 @@ impl<A: App> Handler<A> {
         }
     }
 
+    /// Whether the wish to close is of a button of the title bar that was let go but not pressed.
+    pub(super) fn is_stray_close(&self) -> bool {
+        self.gfx
+            .as_ref()
+            .is_some_and(|gfx| self.frame_pointer.is_stray_close(&gfx.window))
+    }
+
     /// The user wants the window gone: it closes unless the application has something to settle first.
     pub(super) fn close_as_asked(&mut self, event_loop: &ActiveEventLoop) {
         if self.session.harness_mut().runtime_mut().ask_to_close() {

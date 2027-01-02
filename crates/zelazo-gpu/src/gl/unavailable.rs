@@ -59,6 +59,14 @@ impl<W> GlWindow<W> {
         match self.never {}
     }
 
+    pub fn tells_resets(&self) -> bool {
+        match self.never {}
+    }
+
+    pub fn check_reset(&self) -> Result<(), GpuError> {
+        match self.never {}
+    }
+
     pub fn dma_buf_importer(&self) -> Option<super::DmaBufImporter> {
         match self.never {}
     }

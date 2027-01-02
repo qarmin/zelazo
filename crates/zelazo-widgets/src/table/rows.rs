@@ -2,20 +2,23 @@
 
 use std::sync::Arc;
 
-use zelazo_app::Element;
-use zelazo_behavior::{ensure_visible, visible_rows};
+use zelazo_app::{Element, ScrollOffset};
+use zelazo_behavior::visible_rows;
 use zelazo_ir::{
-    Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Shown, Size, State,
+    Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Shown, Size, State, Token,
     tokens::color,
 };
+use zelazo_layout::{SCROLL_BAR_MARGIN, SCROLL_BAR_THICKNESS, ScrollBarLook};
 
 use super::{OVERSCAN, Table, body_key};
 use crate::{
     cell_selection::CellSpan,
+    held_parents::{RowsInView, covered_by},
+    held_rows::hold_named_rows,
     rows::{RowBlock, content_height, scrolled_height},
     selection_band::band_among_rows,
     style::colored,
-    table_input::TableInput,
+    table_input::{SortOrder, TableInput},
 };
 
 /// Where a request scrolls the rows to; sideways only for a cell that is to show.
@@ -26,7 +29,41 @@ pub(super) struct NewPlace {
     y: f64,
 }
 
+impl<'a> Table<'a> {
+    /// Rows that come or go above the ones in view leave those where they are, and the offset goes on by what came (see
+    /// [`crate::VirtualList::keep_rows_in_view`]); `name` tells the rows apart, as the id of a record does. At the very
+    /// start new rows show. Another order ([`Self::sorted`]) is shown from the same offset on.
+    #[must_use]
+    pub fn keep_rows_in_view(mut self, name: impl Fn(usize) -> String + 'a) -> Self {
+        self.row_name = Some(Box::new(name));
+        self
+    }
+}
+
 impl Table<'_> {
+    /// Where the rows are built for: on with the row they began with after all of them got another height, or after others
+    /// came above it.
+    pub(super) fn scroll(&self) -> ScrollOffset {
+        *self.scrolled.get_or_init(|| {
+            let body = body_key(&self.key);
+            let mut scroll = self.cx.scroll(body.as_str());
+            if let Some(name) = &self.row_name {
+                let view = (self.rows_in_view(), OVERSCAN);
+                scroll.y = hold_named_rows(self.cx, body.as_str(), view, self.arranged(), name);
+            } else if let Some(y) = self.cx.hold_equal_rows(body.as_str(), self.rows.row, true) {
+                scroll.y = y;
+            }
+            scroll
+        })
+    }
+
+    /// The order of the rows as a number.
+    fn arranged(&self) -> u64 {
+        self.sort.map_or(0, |(column, order)| {
+            1 + 2 * column as u64 + u64::from(order == SortOrder::Descending)
+        })
+    }
+
     /// Where a new request to show what is selected scrolls the rows to. Only for a new one: rebuilt after the user's
     /// wheel, the rows follow the offset, not the selection.
     pub(super) fn new_place(&self) -> Option<NewPlace> {
@@ -36,17 +73,40 @@ impl Table<'_> {
             .filter(|&request| self.cx.is_new_scroll_request(key.as_str(), request))?;
         // Met also with nothing selected: a row selected later for a menu is not to be scrolled to by an old request.
         let scroll = self.scroll();
-        let row = f64::from(self.rows.row);
-        let (content, viewport) = (self.count as f64 * row, f64::from(self.rows_viewport()));
         let selected = match self.cells {
             Some(cells) if cells.selection.span() == CellSpan::Columns => None,
             Some(cells) => cells.selection.cursor().map(|cell| cell.row),
             None => self.selected,
         };
-        let top = selected.map(|selected| selected as f64 * row);
-        let y = top.map_or(scroll.y, |top| ensure_visible(scroll.y, top, row, content, viewport));
+        let view = self.rows_in_view();
+        let y = selected.map_or(scroll.y, |row| view.showing(scroll.y, row, self.sticky_levels()));
         let x = self.revealed_x(scroll.x);
         Some(NewPlace { request, x, y })
+    }
+
+    pub(super) fn rows_in_view(&self) -> RowsInView {
+        RowsInView {
+            row: f64::from(self.rows.row),
+            count: self.count,
+            viewport: f64::from(self.rows_viewport() - self.room_for_bar()),
+        }
+    }
+
+    /// What the scroll bar under the rows takes where the columns are wider than the table: the last row ends above it.
+    fn room_for_bar(&self) -> f32 {
+        let body = self.cx.viewport(body_key(&self.key).as_str());
+        if body.is_none_or(|body| self.total_width() <= body.width) {
+            return 0.0;
+        }
+        let theme = self.cx.theme();
+        let look = ScrollBarLook::default();
+        let space = |name, fallback| theme.optional_space(&Token::new(name)).unwrap_or(fallback);
+        let thickness = space(SCROLL_BAR_THICKNESS, look.thickness);
+        if thickness > 0.0 {
+            thickness + 2.0 * space(SCROLL_BAR_MARGIN, look.margin)
+        } else {
+            0.0
+        }
     }
 
     pub(super) fn body<Msg: 'static>(
@@ -67,11 +127,20 @@ impl Table<'_> {
         let block = RowBlock::new(visible.start, self.rows.row).within(self.count);
         let built = visible.len();
         let edited = (self.edited().map(|cell| cell.row)).filter(|row| !visible.contains(row));
-        let mut rows: Vec<Element<Msg>> = visible
-            .chain(edited)
-            .map(|index| {
+        let held = wanted.map_or_else(|| self.held.clone(), |to| self.held_parents(to.y));
+        let flowing = visible.chain(edited).filter(|index| held.get(*index).is_none());
+        let places = flowing.map(|index| (index, block.place(index as f64 * row)));
+        let (view, levels) = (self.rows_in_view(), self.sticky_levels());
+        let mut rows: Vec<Element<Msg>> = places
+            .chain((held.painted()).map(|parent| (parent.row, block.place(parent.top))))
+            .map(|(index, top)| {
                 let shown = touched.filter(|&(row, _)| row == index).map(|(_, shown)| shown);
-                self.row(&block, index, cells, shown, on_input)
+                let covered = view.parents_over(index, levels);
+                self.row((index, top), cells, shown, on_input, held.get(index).is_some())
+                    .map_node(|mut node| {
+                        node.covered_above = covered_by(covered, 0.0);
+                        node
+                    })
             })
             .collect();
         rows.extend(self.held_band().map(|band| {
@@ -80,13 +149,13 @@ impl Table<'_> {
             let key = format!("{}-band", self.key);
             band_among_rows(key, band, &block, (0.0, scroll_y), view, self.count as f64 * row)
         }));
-        let total = self.count as f64 * row;
+        let scrolled = self.count as f64 * row + f64::from(self.room_for_bar());
         let content = Element::new(NodeKey::joined(&self.key, "-content"), Role::Group)
             .layout(LayoutStyle {
                 size: Size {
                     width: Dimension::Px(self.total_width()),
                     // With no rows the titles still scroll sideways.
-                    height: Dimension::Px(content_height(total).max(1.0)),
+                    height: Dimension::Px(content_height(scrolled).max(1.0)),
                 },
                 min_size: Size {
                     width: Dimension::Percent(100.0),
@@ -103,7 +172,7 @@ impl Table<'_> {
                 basis: Dimension::Px(0.0),
                 overflow_x: Overflow::Scroll,
                 overflow_y: Overflow::Scroll,
-                ..LayoutStyle::default().with_scrolled_height(scrolled_height(total, 0.0))
+                ..LayoutStyle::default().with_scrolled_height(scrolled_height(scrolled, 0.0))
             })
             .child(content);
         match wanted {
@@ -115,16 +184,20 @@ impl Table<'_> {
 
     fn row<Msg: 'static>(
         &self,
-        block: &RowBlock,
-        index: usize,
+        (index, top): (usize, f32),
         cells: &impl Fn(&Self, usize, Option<usize>) -> Vec<Element<Msg>>,
         shown: Option<Shown>,
         on_input: &Arc<dyn Fn(TableInput) -> Msg + Send + Sync>,
+        held: bool,
     ) -> Element<Msg> {
         let selected = self.is_selected(index);
         let level = self.tree.and_then(|tree| tree.rows.get(index));
         let mut style = colored(Some(color::SURFACE), None);
-        style.border = self.shows_cursor_at(index).then(|| color::FOCUS_RING.into());
+        style.border = if self.drops.under == Some(Some(index)) {
+            Some(color::ACCENT.into())
+        } else {
+            self.shows_cursor_at(index).then(|| color::FOCUS_RING.into())
+        };
         let row = Element::new(NodeKey::formatted(format_args!("{}-row-{index}", self.key)), Role::Row)
             .state(State {
                 selected,
@@ -141,7 +214,7 @@ impl Table<'_> {
             })
             .layout(LayoutStyle {
                 inset: Edges {
-                    top: Some(block.place(index as f64 * f64::from(self.rows.row))),
+                    top: Some(top),
                     left: Some(0.0),
                     right: Some(0.0),
                     bottom: None,
@@ -160,15 +233,25 @@ impl Table<'_> {
                 None => style,
             })
             .with_children(cells(self, index, None));
-        match level {
-            Some(level) if level.has_children && !level.expanded && !self.disabled => {
-                row.on_drag_rest(on_input(TableInput::Toggle(index)))
-            }
-            _ => row,
+        let Some(level) = level.filter(|level| level.has_children && !self.disabled) else {
+            return row;
+        };
+        let toggle = || {
+            on_input(if held {
+                TableInput::CloseHeld(index)
+            } else {
+                TableInput::Toggle(index)
+            })
+        };
+        let row = row.on_expand(toggle());
+        if level.expanded {
+            row
+        } else {
+            row.on_drag_rest(toggle())
         }
     }
 
-    fn is_selected(&self, index: usize) -> bool {
+    pub(super) fn is_selected(&self, index: usize) -> bool {
         if let Some(chosen) = self.chosen {
             return chosen.contains(index);
         }
