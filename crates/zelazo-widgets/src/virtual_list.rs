@@ -412,6 +412,7 @@ impl VirtualList {
             };
             let row = row.map_node(|mut node| {
                 node.state.extent = place;
+                node.covered_above = self.covered_above(index);
                 node
             });
             let row = if self.is_sticky(index) {

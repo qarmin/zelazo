@@ -4,7 +4,7 @@ use std::ops::Range;
 use zelazo_app::{AnyMsg, Key, Modifiers};
 use zelazo_behavior::{TextField, TurningText, byte_to_char, char_to_byte};
 use zelazo_ir::{Node, NodeKey, Role, TextAlign, Value, WritingDirection};
-use zelazo_layout::Point;
+use zelazo_layout::{Layout, Point, Rect};
 use zelazo_text::{TextEngine, base_direction};
 use zelazo_theme::Typography;
 
@@ -73,6 +73,13 @@ impl Wrapped {
         u32::try_from(above.saturating_sub(1)).map_or(0, |line| line.min(self.last_line()))
     }
 
+    pub(crate) fn caret_rect(&self, caret: usize) -> Rect {
+        let place = self.places.get(byte_to_char(&self.value, caret)).or(self.places.last());
+        let (x, line) = place.copied().unwrap_or((0.0, 0));
+        let top = self.tops.get(line as usize).copied().unwrap_or(0.0);
+        Rect::new(self.left + x, self.top + top, 0.0, self.line_height)
+    }
+
     /// Whether a window point lies past the end of the text of its line.
     pub(crate) fn is_beyond(&self, point: Point) -> bool {
         let line = self.line_at(point);
@@ -130,33 +137,35 @@ impl HarnessCore {
 
     /// The wrapped lines of the text area `key`; `None` for any other node.
     pub(crate) fn wrapped(&mut self, key: &NodeKey) -> Result<Option<Wrapped>, HarnessError> {
-        let Some(field) = self.runtime.node().find(key) else {
+        let wraps = |node: &Node| matches!(node.role, Role::TextArea | Role::SelectableText);
+        if !self.runtime.node().find(key).is_some_and(wraps) {
             return Ok(None);
-        };
+        }
+        self.ensure_frame()?;
+        Ok(self.hit_layout().and_then(|layout| self.wrapped_in(layout, key)))
+    }
+
+    /// [`Self::wrapped`] as `layout` has it.
+    pub(crate) fn wrapped_in(&self, layout: &Layout, key: &NodeKey) -> Option<Wrapped> {
+        let field = self.runtime.node().find(key)?;
         let (Role::TextArea | Role::SelectableText, Some(Value::Text(value))) = (field.role, field.state.value.clone())
         else {
-            return Ok(None);
+            return None;
         };
-        let Some((text_key, ..)) = pointer::first_text(field) else {
-            return Ok(None);
-        };
+        let (text_key, ..) = pointer::first_text(field)?;
         let placement = field.find(&text_key).and_then(|text| text.style.effects.text);
         let align = placement.unwrap_or_default().align;
         let direction = direction_of(self.runtime.node(), &text_key);
-        let Some(typography) = self.typography_of_text(&text_key) else {
-            return Ok(None);
-        };
-        let placed = self.layout()?.get(&text_key);
-        let Some((rect, width)) = placed.map(|placed| (placed.rect, placed.exact_width)) else {
-            return Ok(None);
-        };
+        let typography = self.typography_of_text(&text_key)?;
+        let placed = layout.get(&text_key)?;
+        let (rect, width) = (placed.rect, placed.exact_width);
         let (places, tops) = self.text.with(|engine| {
             let places = engine.wrapped_carets(&value, &typography, width, align, direction);
             let tops = engine.line_tops(&value, &typography, (width, align, direction));
             (places, tops)
         });
         let places = places.iter().map(|place| (place.x, place.line)).collect();
-        Ok(Some(Wrapped {
+        Some(Wrapped {
             value,
             places,
             tops,
@@ -166,7 +175,7 @@ impl HarnessCore {
             left: rect.x,
             top: rect.y,
             direction,
-        }))
+        })
     }
 
     /// `point` moved onto a line of a scrolled text area that is in view whole: the caret a drag leads there never makes
@@ -267,6 +276,7 @@ impl HarnessCore {
         }
         let anchor = if extend { anchor } else { caret };
         self.runtime.ui_mut().set_caret(&focus, caret, anchor);
+        self.show_caret(&focus);
         self.dirty.add(Reason::Keyboard);
         Ok(KeyOutcome::CaretMoved)
     }

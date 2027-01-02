@@ -166,6 +166,7 @@ impl Node {
             pan,
             reveal_focus,
             view_margin,
+            covered_above,
             children,
         } = self;
         *key == other.key
@@ -192,6 +193,7 @@ impl Node {
             && *pan == other.pan
             && *reveal_focus == other.reveal_focus
             && *view_margin == other.view_margin
+            && *covered_above == other.covered_above
             && *description == other.description
     }
 }

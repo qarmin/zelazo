@@ -3,6 +3,7 @@ mod apple_keys;
 mod area;
 mod assist;
 mod capture;
+mod caret_sight;
 mod carry;
 mod cause;
 mod clicks;

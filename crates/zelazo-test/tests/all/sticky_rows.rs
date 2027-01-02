@@ -2,7 +2,7 @@
 
 use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_test::{Harness, Selector};
-use zelazo_widgets::{ListInput, ListState, RowHeights, StickyRows, button, column, label, virtual_list};
+use zelazo_widgets::{ListInput, ListState, RowHeights, StickyRows, button, column, label, link, virtual_list};
 
 const ROWS: usize = 1_000_000;
 /// A title and the rows of its group.
@@ -25,6 +25,7 @@ const KINDS: [Kind; 5] = [Kind::Plain, Kind::Keyed, Kind::Heights, Kind::Measure
 #[derive(Clone, Debug)]
 enum Msg {
     Title(usize),
+    Link,
     List(ListInput),
 }
 
@@ -42,6 +43,7 @@ impl App for Groups {
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::Title(index) => self.pressed.push(index),
+            Msg::Link => {}
             Msg::List(input) => drop(self.list.apply(input)),
         }
         Task::none()
@@ -61,8 +63,10 @@ impl App for Groups {
                         node.layout.min_size.height = zelazo_ir::Dimension::Auto;
                         node
                     })
-            } else {
+            } else if self.kind == Kind::Many {
                 label(&format!("text-{index}"), format!("Row {index}"))
+            } else {
+                link(&format!("link-{index}"), format!("Row {index}"), Msg::Link)
             }
         };
         let list = match self.kind {
@@ -184,4 +188,30 @@ fn rows_before_the_first_title_go_by_without_one() {
     assert_eq!(top(&mut h, 5), Some(0.0));
     assert_eq!(top(&mut h, 0), None);
     h.assert_clean();
+}
+
+#[test]
+fn a_control_tab_goes_back_to_comes_out_from_under_the_title() {
+    for kind in [Kind::Plain, Kind::Keyed, Kind::Heights] {
+        let mut h = groups(kind);
+        h.scroll("list", 0.0, 100.0).unwrap();
+        h.focus("link-6").unwrap();
+        h.scroll("list", 0.0, 20.0).unwrap();
+        for row in [5, 4, 3] {
+            h.press_key(Key::Tab, Modifiers::SHIFT).unwrap();
+            h.settle();
+            assert_eq!(h.runtime().ui().focus, Some(format!("link-{row}").into()), "{kind:?}");
+            assert_eq!(top(&mut h, row), Some(ROW), "{kind:?}: right under the title");
+        }
+        h.assert_clean();
+    }
+}
+
+#[test]
+fn a_title_the_focus_goes_to_does_not_move_the_list() {
+    let mut h = groups(Kind::Plain);
+    h.scroll("list", 0.0, 100.0).unwrap();
+    h.focus("title-0").unwrap();
+    h.settle();
+    assert_eq!(top(&mut h, 5), Some(0.0));
 }

@@ -452,8 +452,8 @@ impl<Msg> Element<Msg> {
 
     /// When the focus moves to a node inside this scrolling node that it hides (below an on-screen keyboard that made
     /// it shorter, or scrolled away), it scrolls by itself as `reveal` says; without this call only for the focus the
-    /// keyboard or the application moved. Only a change of focus does it: a user scrolling the focused node away
-    /// again is left alone.
+    /// keyboard or the application moved. A user who scrolls the focused node away again is left alone until the next key
+    /// that types or moves a caret in it, and with `RevealFocus::End` until the focus moves.
     #[must_use]
     pub fn reveals_focus(mut self, reveal: zelazo_ir::RevealFocus) -> Self {
         self.node.reveal_focus = reveal;

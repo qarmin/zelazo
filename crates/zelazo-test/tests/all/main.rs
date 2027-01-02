@@ -16,6 +16,7 @@ mod borrowed_focus;
 mod button_align;
 mod capture_motion;
 mod caret_color;
+mod caret_in_page;
 mod carried;
 mod carried_changes;
 mod carried_rest;

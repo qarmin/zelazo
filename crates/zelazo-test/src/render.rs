@@ -232,6 +232,16 @@ impl HarnessCore {
                 Reveal::Done(moves) => self.memory.revealed = moves,
                 Reveal::Wait => {}
             }
+            let to_caret = (self.caret_sight_step(&layout)).filter(|_| revealed.len() < REVEAL_ROUNDS);
+            if let Some((key, offset)) = to_caret {
+                drop((layout, laid.sources));
+                self.ground(&key);
+                self.runtime.ui_mut().scroll.insert(key.clone(), offset);
+                self.rebuild_if_read([&key]);
+                revealed.push((key, offset));
+                continue;
+            }
+            self.memory.caret_watch = None;
             let steps = asked_steps(root, &layout, self.runtime.ui());
             if !steps.is_empty() {
                 drop((layout, laid.sources));

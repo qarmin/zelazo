@@ -52,6 +52,7 @@ impl HarnessCore {
         let cursor = cursor
             .filter(|&(start, end)| start <= end && text.is_char_boundary(start) && text.is_char_boundary(end))
             .map_or(text.len()..text.len(), |(start, end)| start..end);
+        self.show_caret(&key);
         self.runtime.ui_mut().composition = Some(Composition {
             key,
             text: text.to_owned(),

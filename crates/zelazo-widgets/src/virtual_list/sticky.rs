@@ -1,7 +1,7 @@
 //! Headers that stay at the top of a list while the rows of their group go by.
 
 use zelazo_app::Element;
-use zelazo_ir::{Travel, tokens::color};
+use zelazo_ir::{BORDER_WIDTH, Travel, tokens::color};
 
 use super::{VirtualList, placed};
 use crate::{
@@ -34,6 +34,16 @@ impl VirtualList {
     pub(super) fn header_height(&self, row: usize) -> f64 {
         let header = self.sticky.as_ref().and_then(|sticky| sticky.above(row));
         header.map_or(0.0, |header| self.row_top(header + 1) - self.row_top(header))
+    }
+
+    /// How far down the list, its border included, the title of row `row` reaches while it stays at the top.
+    pub(super) fn covered_above(&self, row: usize) -> u16 {
+        let height = self.header_height(row);
+        if height > 0.0 {
+            (height + f64::from(BORDER_WIDTH)).ceil() as u16
+        } else {
+            0
+        }
     }
 
     pub(super) fn held_at_top<Msg: 'static>(

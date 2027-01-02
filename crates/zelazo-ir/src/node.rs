@@ -159,6 +159,10 @@ pub struct Node {
     /// How far from being in sight this node counts as in view already, in layout units (`EventKind::InView`).
     #[serde(default, skip_serializing_if = "is_default")]
     pub view_margin: u16,
+    /// What lies over the top of the box that scrolls this node once the node is at that top (a title that stays there), in
+    /// layout units: a node in this one that is scrolled into sight comes out from under it.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub covered_above: u16,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Self>,
 }
@@ -192,6 +196,7 @@ impl Node {
             pan: crate::Pan::Off,
             reveal_focus: crate::RevealFocus::ByKeyboard,
             view_margin: 0,
+            covered_above: 0,
             children: Vec::new(),
         }
     }

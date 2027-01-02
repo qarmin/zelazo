@@ -53,6 +53,10 @@ impl HarnessCore {
             selected = field.selected_text().to_owned();
             cut && field.has_selection() && TextField::delete(field)
         })?;
+        if !changed {
+            // Only read: the page stays where the user looks.
+            self.memory.caret_watch = None;
+        }
         if selected.is_empty() {
             return Ok(KeyOutcome::Ignored);
         }
@@ -67,6 +71,7 @@ impl HarnessCore {
     /// Types `text` into the field `key`, or gives it to the node that takes text itself.
     pub(crate) fn paste(&mut self, key: &NodeKey, text: String) -> Result<KeyOutcome<AnyMsg>, HarnessError> {
         if self.runtime.handles(key, EventKind::Text) {
+            self.show_caret(key);
             return Ok(KeyOutcome::Message(self.dispatch(key, &EventData::Text(text))?));
         }
         let changed = self.edit_text(key, EditKind::Other, |field| field.insert(&text))?;

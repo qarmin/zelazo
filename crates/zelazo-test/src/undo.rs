@@ -239,6 +239,7 @@ impl HarnessCore {
             return Ok(KeyOutcome::Ignored);
         };
         self.runtime.ui_mut().set_caret(key, step.caret, step.anchor);
+        self.show_caret(key);
         self.dirty.add(Reason::Keyboard);
         if step.text != current {
             self.dispatch(key, &EventData::Change(Value::Text(step.text)))?;

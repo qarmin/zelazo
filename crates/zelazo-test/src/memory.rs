@@ -36,6 +36,8 @@ pub(crate) struct FrameMemory {
     pub moves: Option<bool>,
     /// The move of the focus the last reveal was for (`Element::reveals_focus`, `UiStore::focus_moves`).
     pub revealed: u64,
+    /// The field whose caret a key moved, until a frame brought it into sight.
+    pub caret_watch: Option<crate::caret_sight::CaretWatch>,
     /// The list of the frame before the last, handed to the scene to build the next list in (see
     /// `SceneMemory::recycle`); by then nothing else holds it.
     pub spare_list: Option<std::sync::Arc<zelazo_scene::DisplayList>>,

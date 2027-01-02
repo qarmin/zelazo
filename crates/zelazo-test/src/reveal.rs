@@ -2,7 +2,7 @@
 //! `Element::reveals_focus` says: a page above an on-screen keyboard brings the field out from under the keyboard. The nearest such node does
 //! the same for a node the view asks to show (`ViewCx::reveal_on_show`).
 use zelazo_app::{FarStart, ScrollOffset, StartAxis, UiStore};
-use zelazo_ir::{Node, NodeKey, Pan, REVEAL_ROOM, RevealFocus};
+use zelazo_ir::{Node, NodeKey, Overflow, Pan, REVEAL_ROOM, RevealFocus};
 use zelazo_layout::{Layout, NodeLayout, Rect};
 
 /// How many times one frame is laid out again for a reveal: one per revealing node around the focused one.
@@ -53,7 +53,7 @@ pub(crate) fn next_step(root: &Node, layout: &Layout, ui: &UiStore, revealed: u6
                 RevealFocus::NearestWithRoom if !ui.focus_visible => around.reveal = RevealFocus::Nearest,
                 _ => {}
             }
-            step_towards(target, &around, ui)
+            step_towards(target.rect, &around, ui)
         })
         .map_or(Reveal::Done(ui.focus_moves), |(key, offset)| {
             Reveal::Scroll(key, offset)
@@ -83,7 +83,11 @@ pub(crate) fn asked_steps(root: &Node, layout: &Layout, ui: &UiStore) -> Vec<(No
         .filter_map(|key| {
             let target = layout.get(key)?;
             let mut around = revealing_around(root, layout, target);
-            step_towards(target, &around.find(|around| around.reveal != RevealFocus::Off)?, ui)
+            step_towards(
+                target.rect,
+                &around.find(|around| around.reveal != RevealFocus::Off)?,
+                ui,
+            )
         })
         .collect()
 }
@@ -99,8 +103,31 @@ pub(crate) fn step_into_view(
     let target = layout.get(key)?;
     revealing_around(root, layout, target).find_map(|mut around| {
         around.reveal = RevealFocus::Nearest;
-        step_towards(target, &around, ui)
+        step_towards(target.rect, &around, ui)
     })
+}
+
+/// The next step of bringing the `caret` of `field` into sight through the boxes around the field that follow the focus.
+/// A caret the field itself has scrolled away moves nothing.
+pub(crate) fn caret_step(
+    root: &Node,
+    layout: &Layout,
+    ui: &UiStore,
+    field: &NodeKey,
+    caret: Rect,
+) -> Option<(NodeKey, ScrollOffset)> {
+    let field = layout.get(field)?;
+    if caret.bottom() <= field.rect.y || caret.y >= field.rect.bottom() {
+        return None;
+    }
+    revealing_around(root, layout, field)
+        .filter(|around| !matches!(around.reveal, RevealFocus::Off | RevealFocus::End))
+        .find_map(|mut around| {
+            if around.reveal == RevealFocus::ByKeyboard {
+                around.reveal = RevealFocus::Nearest;
+            }
+            step_towards(caret, &around, ui)
+        })
 }
 
 /// How far the nodes a view keeps at their end scroll in this layout.
@@ -157,6 +184,8 @@ struct Revealing<'a> {
     page: Option<f32>,
     /// What is looked at goes sideways with `placed` and stands in this box (`Element::scrolls_with`).
     beside: Option<Rect>,
+    /// How much of its top something lies over once what is looked at is there (`Node::covered_above`).
+    covered: f32,
 }
 
 /// The scrolling nodes around `target`, the nearest first. The page under a popup or a dialog
@@ -167,10 +196,18 @@ fn revealing_around<'a>(
     target: &NodeLayout,
 ) -> impl Iterator<Item = Revealing<'a>> {
     let parent_of = |placed: &NodeLayout| placed.parent.and_then(|index| layout.nodes().get(index));
+    let covered_by = |placed: &NodeLayout| root.at_idx(placed.path.idx()).map_or(0, |node| node.covered_above);
+    let mut covered = covered_by(target);
     std::iter::successors(parent_of(target), move |placed| parent_of(placed))
         .take_while(|placed| placed.layer == target.layer)
-        .filter_map(|placed| {
+        .filter_map(move |placed| {
             let node = root.at_idx(placed.path.idx())?;
+            let covered = if matches!(node.layout.overflow_y, Overflow::Scroll | Overflow::ScrollHidden) {
+                std::mem::replace(&mut covered, node.covered_above)
+            } else {
+                covered = covered.max(node.covered_above);
+                covered
+            };
             let scroller = node.scrolls_with().and_then(|key| layout.get(key));
             let beside = scroller.is_some().then_some(placed.rect);
             let placed = scroller.unwrap_or(placed);
@@ -192,16 +229,17 @@ fn revealing_around<'a>(
                 reveal: node.reveal_focus,
                 page,
                 beside,
+                covered: f32::from(covered),
             })
         })
 }
 
-/// The offset at which the node around `target` shows it, when that is not the one it is at.
-fn step_towards(target: &NodeLayout, around: &Revealing, ui: &UiStore) -> Option<(NodeKey, ScrollOffset)> {
+/// The offset at which the node around the box `seen` shows it, when that is not the one it is at.
+fn step_towards(seen: Rect, around: &Revealing, ui: &UiStore) -> Option<(NodeKey, ScrollOffset)> {
     let placed = around.placed;
     let (range, lead) = (placed.scroll_range(), placed.lead);
     let current = ui.scroll.get(&placed.key).copied().unwrap_or_default();
-    let (port, seen) = (around.beside.unwrap_or(placed.rect), target.rect);
+    let port = around.beside.unwrap_or(placed.rect);
     let axis = |offset: f64, max: f64, lead: f32, port: (f32, f32), span: (f32, f32)| {
         let shown = shown_at(around.reveal, offset, max, port, span);
         match around.page {
@@ -226,7 +264,7 @@ fn step_towards(target: &NodeLayout, around: &Revealing, ui: &UiStore) -> Option
             current.y,
             range.height,
             lead.height,
-            (port.y, port.height),
+            (port.y + around.covered, (port.height - around.covered).max(0.0)),
             (seen.y, seen.height),
         )
     };

@@ -6,8 +6,8 @@ use zelazo_ir::{Dimension, FlexDirection, LayoutStyle, NodeKey, Overflow, Size};
 use zelazo_test::Harness;
 use zelazo_text_core::Editor;
 use zelazo_widgets::{
-    EditorInput, ElementExt, ReorderInput, ReorderRow, ReorderState, apply_input, code_editor, label, reorder_list,
-    slider, text_area,
+    EditorInput, ElementExt, ReorderInput, ReorderRow, ReorderState, Span, apply_input, code_editor, label,
+    reorder_list, selectable_text, slider, text_area,
 };
 
 const ROW: f32 = 40.0;
@@ -28,6 +28,7 @@ enum Shown {
     Rows,
     Note,
     Code,
+    Article,
 }
 
 struct Page {
@@ -93,6 +94,7 @@ impl App for Page {
                     node
                 })
                 .on_input(Msg::Note),
+            Shown::Article => boxed("view").child(selectable_text(cx, "article", &[Span::plain(self.note.clone())])),
             Shown::Code => Element::container("page").child(
                 code_editor(cx, "code", "Code", &self.editor)
                     .height(VIEW)
@@ -200,7 +202,7 @@ fn a_slider_dragged_past_the_edge_scrolls_nothing() {
 
 #[test]
 fn a_text_selected_past_the_edge_goes_on_at_the_speed_of_the_edge() {
-    for (shown, key) in [(Shown::Note, "note"), (Shown::Code, "code")] {
+    for (shown, key) in [(Shown::Note, "note"), (Shown::Code, "code"), (Shown::Article, "view")] {
         let mut h = page(shown);
         h.press_down((60.0, 50.0)).unwrap();
         h.drag_to(60.0, VIEW + 6.0).unwrap();

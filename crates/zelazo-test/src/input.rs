@@ -89,6 +89,7 @@ impl HarnessCore {
     pub(crate) fn type_into(&mut self, key: &NodeKey, text: &str) -> Result<(), HarnessError> {
         if self.runtime.handles(key, EventKind::Text) {
             self.dirty.add(Reason::Keyboard);
+            self.show_caret(key);
             self.dispatch(key, &EventData::Text(text.to_owned()))?;
             return Ok(());
         }
@@ -149,6 +150,7 @@ impl HarnessCore {
             self.text_history.record(key, &before, &field, kind);
         }
         self.runtime.ui_mut().set_caret(key, field.caret(), field.anchor());
+        self.show_caret(key);
         self.dirty.add(Reason::Keyboard);
         if changed {
             self.runtime.ui_mut().typed_in = Some(key.clone());
@@ -187,6 +189,10 @@ impl HarnessCore {
             self.key_presses.press(key, focus);
             self.runtime.focus(&item)?;
             return Ok(KeyOutcome::FocusMoved(item));
+        }
+        let selects_all = modifiers.ctrl && key == Key::Char('a');
+        if let Some(focus) = focus.as_ref().filter(|_| !selects_all) {
+            self.watch_caret(focus);
         }
         if let Some((target, message)) = self.key_handled_by_focused(key, modifiers)? {
             if focus.as_ref() == Some(&target) && self.is_on_title() {
