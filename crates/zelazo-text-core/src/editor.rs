@@ -1,4 +1,5 @@
 mod carets;
+mod held;
 
 use std::{ops::Range, sync::Arc};
 
@@ -45,6 +46,8 @@ pub struct Editor {
     released: Option<(u64, Selections)>,
     /// The same for `select_all`.
     selected_all: Option<(u64, Selections)>,
+    /// The same for `hold_selected`.
+    held: Option<(u64, Selections, held::Held)>,
 }
 
 /// The unit a drag after a double or triple click selects by, and the one it started on (kept selected).
@@ -119,6 +122,7 @@ impl Editor {
         self.goal_column = None;
         self.row_goal = None;
         self.granular = None;
+        self.held = None;
         self.history.seal();
     }
 

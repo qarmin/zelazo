@@ -181,6 +181,7 @@ impl CodeEditor<'_> {
                     .with_children(popup.take()),
             );
         }
+        children.extend(self.drop_mark(line, offsets));
         if self.gutter {
             children.push(self.gutter(line));
         }
@@ -285,13 +286,13 @@ impl CodeEditor<'_> {
     }
 
     /// Where row `row` of a line starts in the line's node.
-    fn row_top(&self, columns: Option<&Columns>, row: usize) -> f32 {
+    pub(super) fn row_top(&self, columns: Option<&Columns>, row: usize) -> f32 {
         let first = columns.map_or(0, |columns| columns.built_rows().start);
         row.saturating_sub(first) as f32 * self.row_height()
     }
 
     /// Where `x` of the text is in the line's node.
-    fn beside(&self, x: f64) -> f32 {
+    pub(super) fn beside(&self, x: f64) -> f32 {
         (f64::from(self.text_left()) + x - self.side) as f32
     }
 
@@ -316,7 +317,7 @@ fn numbered(key: String, part: usize) -> String {
     }
 }
 
-fn absolute(left: f32, top: f32, width: f32, height: Option<f32>) -> LayoutStyle {
+pub(super) fn absolute(left: f32, top: f32, width: f32, height: Option<f32>) -> LayoutStyle {
     LayoutStyle {
         position: Position::Absolute,
         inset: Edges {
@@ -334,7 +335,7 @@ fn absolute(left: f32, top: f32, width: f32, height: Option<f32>) -> LayoutStyle
     }
 }
 
-fn filled(color: &'static str) -> Style {
+pub(super) fn filled(color: &'static str) -> Style {
     Style {
         fill: Some(token(color)),
         ..Style::default()

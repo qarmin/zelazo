@@ -30,6 +30,7 @@ mod code_editor;
 mod code_editor_colors;
 mod code_editor_lines;
 mod code_editor_menu;
+mod code_editor_moved;
 mod code_editor_odd;
 mod code_editor_style;
 mod code_editor_tabs;

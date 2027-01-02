@@ -209,6 +209,7 @@ fn shift_click_and_dragging_select_from_the_anchor() {
     let (from, to) = (point_at(&mut h, 1, 7), point_at(&mut h, 2, 2));
     h.drag(from, to).unwrap();
     assert_eq!(h.app().editor.selected_text(), "line\nth");
+    h.click(start).unwrap();
     h.drag(to, from).unwrap();
     assert_eq!(
         h.app().editor.selected_text(),

@@ -70,8 +70,11 @@ impl Editor {
 
     /// The pointer moved with the button down: the selection reaches to `position`, by chars after a single click
     /// and by whole words or lines after a double or triple click, the clicked unit always kept, as in egui and
-    /// Slint.
+    /// Slint. Selected text that is held goes along instead.
     pub fn drag_caret(&mut self, position: Position) {
+        if self.take_held(position) {
+            return;
+        }
         let head = self.buffer.index(position);
         let (anchor, unit) = match self.granular.clone() {
             None => return self.place_caret(position, true),

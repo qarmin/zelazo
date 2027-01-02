@@ -51,7 +51,7 @@ impl App for Code {
             .child(editor.build(|input| input))
             .with_children(
                 self.read_only
-                    .then(|| button(cx, "next", "Next").on_press(EditorInput::DragDone)),
+                    .then(|| button(cx, "next", "Next").on_press(EditorInput::DragDone { copies: false })),
             )
     }
 }
