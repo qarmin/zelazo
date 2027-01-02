@@ -122,6 +122,7 @@ pub(crate) struct SessionPane {
     pending_drag: Option<(f32, f32)>,
     pending_move: Option<(f32, f32)>,
     fingers: crate::touch::Fingers,
+    touchpad: touchpad::Touchpad,
     zoom: zoom::Zoom,
     faults: faults::Faults,
 }
@@ -141,6 +142,7 @@ impl<A: App> Session<A> {
         std::mem::swap(&mut self.pending_drag, &mut pane.pending_drag);
         std::mem::swap(&mut self.pending_move, &mut pane.pending_move);
         std::mem::swap(&mut self.fingers, &mut pane.fingers);
+        std::mem::swap(&mut self.touchpad, &mut pane.touchpad);
         std::mem::swap(&mut self.zoom, &mut pane.zoom);
         std::mem::swap(&mut self.faults, &mut pane.faults);
     }
