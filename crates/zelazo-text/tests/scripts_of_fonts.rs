@@ -144,3 +144,20 @@ fn conjuncts_and_reordered_vowels_are_set_as_harfbuzz_sets_them() {
         [(4, 0.0), (41, 598.0)]
     );
 }
+
+#[test]
+fn what_can_be_drawn_is_told_of_the_letters_and_not_of_what_has_no_glyph() {
+    let mut engine = with_font(DEVANAGARI);
+    for text in [
+        "",
+        "abc",
+        "two\nlines",
+        "a\tb",
+        "soft\u{ad}hyphen",
+        "\u{915}\u{94d}\u{937}",
+    ] {
+        assert!(engine.can_draw(text), "{text:?}");
+    }
+    assert!(!engine.can_draw("\u{76f4}"));
+    assert!(!engine.can_draw("two\n\u{76f4}"));
+}
