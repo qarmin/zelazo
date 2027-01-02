@@ -289,6 +289,7 @@ mod tests {
                     letter_spacing,
                     italic: false,
                     advances: TextAdvances::Fractional,
+                    features: Vec::new(),
                     parts: Vec::new(),
                 };
                 for text in texts {

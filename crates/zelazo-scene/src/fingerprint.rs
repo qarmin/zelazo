@@ -1,6 +1,6 @@
 use xxhash_rust::xxh3::xxh3_64;
 use zelazo_layout::Rect;
-use zelazo_theme::{Color, FontFamily, Shadow, Typography};
+use zelazo_theme::{Color, FontFamily, FontFeature, Shadow, Typography};
 
 const INLINE: usize = 128;
 
@@ -123,6 +123,7 @@ impl Fingerprint {
         if let Some(step) = typography.advances.step() {
             self.tag(2).float(step);
         }
+        self.features(4, &typography.features);
         for part in &typography.parts {
             self.tag(3).number(part.start).number(part.end);
             match &part.family {
@@ -134,8 +135,16 @@ impl Fingerprint {
                 .float(f32::from(part.weight))
                 .float(part.line_height)
                 .tag(u8::from(part.italic));
+            self.features(5, &part.features);
         }
         self
+    }
+
+    /// Adds nothing without features, as most texts are.
+    fn features(&mut self, tag: u8, features: &[FontFeature]) {
+        for feature in features {
+            self.tag(tag).number(feature.value().into()).fixed(feature.tag());
+        }
     }
 }
 
@@ -186,6 +195,7 @@ mod tests {
             letter_spacing: 0.0,
             italic: false,
             advances: TextAdvances::Fractional,
+            features: Vec::new(),
             parts: Vec::new(),
         };
         let hash = |typography: &Typography| Fingerprint::new().typography(typography).finish();
@@ -212,6 +222,14 @@ mod tests {
             },
             Typography {
                 italic: true,
+                ..base.clone()
+            },
+            Typography {
+                features: vec!["tnum".parse().unwrap()],
+                ..base.clone()
+            },
+            Typography {
+                features: vec!["-tnum".parse().unwrap()],
                 ..base.clone()
             },
             Typography {

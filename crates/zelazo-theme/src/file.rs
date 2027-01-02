@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use zelazo_ir::{Code, DataValue, Diagnostic};
 
 use crate::{
+    FontFeature,
     compose::{Base, SchemeVariant},
     raster::{TextAdvances, TextCoverage, TextHinting, TextPosition},
 };
@@ -58,6 +59,9 @@ pub struct Typography {
     /// Asks for the family's italic face; a family without one gets its upright face slanted.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub italic: bool,
+    /// What the font does besides its usual forms: `["tnum", "-liga"]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<FontFeature>,
     /// Set for every token by the theme's `text_advances`.
     #[serde(default, skip_serializing_if = "TextAdvances::is_fractional")]
     pub advances: TextAdvances,

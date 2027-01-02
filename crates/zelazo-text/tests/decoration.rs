@@ -13,6 +13,7 @@ fn noto(advances: TextAdvances) -> Typography {
         letter_spacing: 0.0,
         italic: false,
         advances,
+        features: Vec::new(),
         parts: Vec::new(),
     }
 }

@@ -330,6 +330,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | text field and text area: selection (Tab into a field selects its text), undo and redo, password (never copied, a screen reader gets only its length), invalid state, read only, a limit of characters | yes (IME only tested with synthetic input) |
 | text field with a prefix, a suffix, icons or buttons in its box, a button that empties it (`input_group`); text at the left, in the middle or at the right | yes (a text area only at the left) |
 | hinted glyphs and advances on whole pixels per theme, to match another toolkit | yes |
+| OpenType features per text style (figures of one width, a slashed zero, no ligatures) | yes (`features` of a type token) |
 
 #### Input and interaction
 

@@ -62,6 +62,7 @@ fn typographies() -> Vec<Typography> {
         letter_spacing: 0.0,
         italic: false,
         advances: TextAdvances::Fractional,
+        features: Vec::new(),
         parts: Vec::new(),
     };
     let uneven = Typography {

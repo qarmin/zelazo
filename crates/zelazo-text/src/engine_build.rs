@@ -2,7 +2,10 @@
 
 use std::borrow::Cow;
 
-use parley::{BaseDirection, FontFamily, FontStyle, FontWeight, Layout, LineHeight, OverflowWrap, StyleProperty};
+use parley::{
+    BaseDirection, FontFamily, FontFeatures, FontStyle, FontWeight, Layout, LineHeight, OverflowWrap, StyleProperty,
+    setting::{FontFeature, Tag},
+};
 use zelazo_theme::Typography;
 
 use super::{TextEngine, Words};
@@ -40,6 +43,9 @@ impl TextEngine {
         if typography.italic {
             builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
+        if !typography.features.is_empty() {
+            builder.push_default(StyleProperty::FontFeatures(features(&typography.features)));
+        }
         for part in &typography.parts {
             let end = text.floor_char_boundary(part.end as usize);
             let range = text.floor_char_boundary(part.start as usize)..end;
@@ -59,8 +65,16 @@ impl TextEngine {
                 range.clone(),
             );
             builder.push(StyleProperty::FontStyle(style), range.clone());
+            if part.features != typography.features {
+                builder.push(StyleProperty::FontFeatures(features(&part.features)), range.clone());
+            }
             builder.push(StyleProperty::LineHeight(LineHeight::Absolute(part.line_height)), range);
         }
         builder.build(text)
     }
+}
+
+fn features(named: &[zelazo_theme::FontFeature]) -> FontFeatures<'static> {
+    let feature = |named: &zelazo_theme::FontFeature| FontFeature::new(Tag::new(&named.tag()), named.value());
+    FontFeatures::List(named.iter().map(feature).collect())
 }

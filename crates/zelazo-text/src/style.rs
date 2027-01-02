@@ -1,6 +1,6 @@
 use std::hash::{Hash, Hasher};
 
-use zelazo_theme::{FontFamily as ThemeFamily, TextAdvances, TypePart, Typography};
+use zelazo_theme::{FontFamily as ThemeFamily, FontFeature, TextAdvances, TypePart, Typography};
 
 /// The family of a style as a key: only a named family owns a string.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -19,6 +19,7 @@ pub(crate) struct StyleKey {
     pub(crate) letter_spacing: u32,
     pub(crate) italic: bool,
     pub(crate) advances: TextAdvances,
+    pub(crate) features: Vec<FontFeature>,
     pub(crate) parts: Option<Box<[PartKey]>>,
 }
 
@@ -31,6 +32,7 @@ pub(crate) struct PartKey {
     weight: u16,
     line_height: u32,
     italic: bool,
+    features: Vec<FontFeature>,
 }
 
 impl PartKey {
@@ -48,6 +50,7 @@ impl PartKey {
             weight: part.weight,
             line_height: part.line_height.to_bits(),
             italic: part.italic,
+            features: part.features.clone(),
         }
     }
 }
@@ -63,7 +66,7 @@ impl FamilyKey {
 }
 
 /// Every text of a frame is looked up by its style several times, so the numbers go into the hash as few words, and
-/// parts, which few texts have, only when there are some.
+/// features and parts, which few texts have, only when there are some.
 impl Hash for StyleKey {
     fn hash<H: Hasher>(&self, state: &mut H) {
         let pair = |high: u32, low: u32| (u64::from(high) << 32) | u64::from(low);
@@ -74,6 +77,9 @@ impl Hash for StyleKey {
         ));
         self.family.hash(state);
         self.advances.hash(state);
+        if !self.features.is_empty() {
+            self.features.hash(state);
+        }
         if let Some(parts) = &self.parts {
             parts.hash(state);
         }
@@ -91,6 +97,7 @@ impl StyleKey {
             letter_spacing: typography.letter_spacing.to_bits(),
             italic: typography.italic,
             advances: typography.advances,
+            features: typography.features.clone(),
             parts: PartKey::all_of(&typography.parts),
         }
     }
