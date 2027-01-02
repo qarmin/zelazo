@@ -59,6 +59,7 @@ web-time = "1.1.0"
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 
 zelazo-app = { path = "../zelazo-app", version = "0.1.0" }
+zelazo-behavior = { path = "../zelazo-behavior", version = "0.1.0" }
 zelazo-film = { path = "../zelazo-film", version = "0.1.0" }
 zelazo-gpu = { path = "../zelazo-gpu", version = "0.1.0", default-features = false }
 zelazo-ir = { path = "../zelazo-ir", version = "0.1.0" }

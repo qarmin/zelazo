@@ -5608,6 +5608,7 @@ dependencies = [
  "x11rb 0.14.0",
  "zbus 6.11.1",
  "zelazo-app",
+ "zelazo-behavior",
  "zelazo-film",
  "zelazo-gpu",
  "zelazo-ir",

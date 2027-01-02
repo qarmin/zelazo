@@ -1,7 +1,7 @@
 //! Events of the window as input of the session.
 
 use winit::{
-    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent},
+    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
     keyboard::{Key as WinitKey, NamedKey},
 };
 use zelazo_app::{App, Key, PointerButton};
@@ -97,18 +97,18 @@ impl<A: App> Handler<A> {
                 button: MouseButton::Forward,
                 ..
             } => self.session.nav_click(PointerButton::Forward),
-            WindowEvent::MouseWheel { delta, .. } => {
-                let (dx, dy) = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => {
-                        let step = self.options.wheel_step.units();
-                        (-x * step, -y * step)
-                    }
-                    MouseScrollDelta::PixelDelta(by) => {
-                        let scale = self.session.harness().scale_factor();
-                        (-by.x as f32 / scale, -by.y as f32 / scale)
-                    }
-                };
-                self.session.wheel(dx, dy);
+            WindowEvent::MouseWheel { delta, phase, .. } => {
+                let scale = self.session.harness().scale_factor();
+                let turn = Turn::of(delta, phase, self.options.wheel_step.units(), scale);
+                let (dx, dy) = turn.by;
+                if turn.fingers {
+                    self.session.touchpad_scrolled(dx, dy);
+                } else {
+                    self.session.wheel(dx, dy);
+                }
+                if turn.lifted {
+                    self.session.touchpad_lifted();
+                }
             }
             WindowEvent::PinchGesture { delta, .. } if delta.is_finite() => self.session.touchpad_pinch(delta as f32),
             WindowEvent::RotationGesture { delta, .. } if delta.is_finite() => self.session.touchpad_rotation(delta),
@@ -174,6 +174,41 @@ impl<A: App> Handler<A> {
     }
 }
 
+/// The fingers on a touchpad send their movement and then that they left, and nothing makes the content glide on.
+const NO_MOMENTUM: bool = cfg!(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+));
+
+/// What a wheel event says.
+#[derive(Debug, PartialEq)]
+struct Turn {
+    /// Units of layout the content moves by.
+    by: (f32, f32),
+    /// Fingers on a touchpad moved it, and no momentum follows from the system.
+    fingers: bool,
+    /// They left the touchpad.
+    lifted: bool,
+}
+
+impl Turn {
+    fn of(delta: MouseScrollDelta, phase: TouchPhase, step: f32, scale: f32) -> Self {
+        match delta {
+            // X11 counts a touchpad in parts of a notch and ends with a movement of nothing, which no wheel sends.
+            MouseScrollDelta::LineDelta(x, y) => Self {
+                by: (-x * step, -y * step),
+                fingers: NO_MOMENTUM && (x.fract() != 0.0 || y.fract() != 0.0),
+                lifted: NO_MOMENTUM && x == 0.0 && y == 0.0,
+            },
+            MouseScrollDelta::PixelDelta(by) => Self {
+                by: (-by.x as f32 / scale, -by.y as f32 / scale),
+                fingers: NO_MOMENTUM && (by.x != 0.0 || by.y != 0.0),
+                lifted: NO_MOMENTUM && phase == TouchPhase::Ended,
+            },
+        }
+    }
+}
+
 enum Zoom {
     In,
     Out,
@@ -187,5 +222,29 @@ fn zoom_of(key: Key) -> Option<Zoom> {
         Key::Char('-') => Some(Zoom::Out),
         Key::Char('0') => Some(Zoom::Reset),
         _ => None,
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use winit::dpi::PhysicalPosition;
+
+    use super::*;
+
+    fn turn(delta: MouseScrollDelta, phase: TouchPhase) -> ((f32, f32), bool, bool) {
+        let turn = Turn::of(delta, phase, 40.0, 2.0);
+        (turn.by, turn.fingers, turn.lifted)
+    }
+
+    #[test]
+    fn fingers_on_a_touchpad_are_told_from_a_wheel_and_heard_to_leave() {
+        let pixels = |x, y| MouseScrollDelta::PixelDelta(PhysicalPosition::new(x, y));
+        let lines = MouseScrollDelta::LineDelta;
+        let moved = TouchPhase::Moved;
+        assert_eq!(turn(lines(0.0, -2.0), moved), ((0.0, 80.0), false, false));
+        assert_eq!(turn(lines(0.0, -0.25), moved), ((0.0, 10.0), true, false));
+        assert_eq!(turn(lines(0.0, 0.0), moved), ((0.0, 0.0), false, true));
+        assert_eq!(turn(pixels(0.0, -30.0), moved), ((0.0, 15.0), true, false));
+        assert_eq!(turn(pixels(0.0, 0.0), TouchPhase::Ended), ((0.0, 0.0), false, true));
     }
 }

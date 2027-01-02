@@ -340,6 +340,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | shortcuts, key releases, hold, press outside, pointer up wherever it ends | yes |
 | shortcuts on a Russian, Greek, Hebrew or Arabic layout (by the Latin letter of the key), Command and Option of a Mac in fields and editors (`apple_keys.rs`, same place) | yes (the Mac part never run on one) |
 | touch: kinetic scrolling, pages by drag, drag-to-set value, pinch, long press; a swipe across a slider scrolls the page (as GTK 4.22.5, `gtkscrolledwindow.c`; `drag_across.rs` in `crates/zelazo-test/tests/all/`) | yes |
+| a list glides on after the fingers left the touchpad, on Linux too, which sends no momentum (`crates/zelazo-shell/src/session/touchpad.rs`) | yes |
 | keys nothing else wants scroll the box around the focus, or the largest one (arrows, page keys, Home, End; `scroll_keys.rs`, same place) | yes |
 | wheel: the box that scrolls keeps the wheel while it turns, Shift turns it sideways (`wheel_hold.rs`, same place) | yes |
 | on-screen keyboard of the application, page that pans for the keyboard | yes |

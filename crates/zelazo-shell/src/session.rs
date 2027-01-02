@@ -20,6 +20,7 @@ mod pick;
 mod pointer;
 mod preferred;
 mod slow;
+mod touchpad;
 mod window_method;
 mod zoom;
 
@@ -93,6 +94,7 @@ pub struct Session<A: App> {
     /// A control client asked the window to fill its monitor or leave it (`window` with `fullscreen`).
     pub(crate) fullscreen_requested: Option<bool>,
     pub(crate) fingers: crate::touch::Fingers,
+    touchpad: touchpad::Touchpad,
     zoom: zoom::Zoom,
     files: files::DraggedFiles,
     pick: pick::Pick,
@@ -168,6 +170,7 @@ impl<A: App> Session<A> {
             minimize_requested: None,
             fullscreen_requested: None,
             fingers: crate::touch::Fingers::default(),
+            touchpad: touchpad::Touchpad::default(),
             zoom: zoom::Zoom::default(),
             files: files::DraggedFiles::default(),
             pick: pick::Pick::default(),

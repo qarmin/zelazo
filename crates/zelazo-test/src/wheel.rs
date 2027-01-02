@@ -1,6 +1,7 @@
 //! The wheel over a node and what scrolls by it.
 
 use zelazo_app::{BuildCause, EventData, Modifiers, ScrollOffset, Wheel};
+use zelazo_behavior::MIN_SPEED;
 use zelazo_ir::{EventKind, NodeKey};
 use zelazo_layout::Point;
 
@@ -29,6 +30,8 @@ pub(crate) struct WheelHold {
     at: Point,
     until_ms: u64,
     modifiers: Modifiers,
+    /// The node scrolls, it does not take the wheel for something of its own.
+    scrolls: bool,
 }
 
 impl WheelHold {
@@ -116,6 +119,7 @@ impl HarnessCore {
             key: key.clone(),
             until_ms: self.runtime.clock().now_ms().saturating_add(HOLD_MS),
             modifiers: self.reported_modifiers,
+            scrolls: !matches!(turned, Turned::Taken),
         });
         match turned {
             Turned::AtEnd => return Ok(None),
@@ -128,6 +132,25 @@ impl HarnessCore {
             }
         }
         Ok(Some(key))
+    }
+
+    /// The fingers that turned the wheel on a touchpad left it at this speed, in units of layout of content movement per
+    /// second: the node that has the wheel glides on, as after a finger on a touch screen. For systems that send no
+    /// momentum of their own (Linux); the next turn of the wheel, or a press, ends the glide. Returns whether something glides.
+    pub fn wheel_lifted(&mut self, speed_x: f32, speed_y: f32) -> Result<bool, HarnessError> {
+        let Some(hold) = self.wheel_hold.take().filter(|hold| hold.lasts(self, hold.at)) else {
+            return Ok(false);
+        };
+        let boxes = self.wheel_boxes(hold.at)?;
+        let held = boxes.iter().find(|found| hold.scrolls && found.key == hold.key);
+        let Some(held) = held.filter(|_| speed_x.hypot(speed_y) >= MIN_SPEED as f32) else {
+            return Ok(false);
+        };
+        let mut speed = held.turn((speed_x, speed_y), hold.modifiers);
+        if speed.0 == 0.0 && held.range.1 <= 0.0 {
+            speed = held.sideways(speed.1);
+        }
+        Ok(self.glide_after_wheel(&held.key, (f64::from(speed.0), f64::from(speed.1))))
     }
 
     /// The next frame would bring a focus that moved since the last one into sight, and take back what the wheel does now.

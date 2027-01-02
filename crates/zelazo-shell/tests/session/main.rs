@@ -12,6 +12,7 @@ mod pinch;
 mod rows;
 mod spring;
 mod touch;
+mod touchpad;
 mod windows;
 
 use app::{center, click, damaged, session};

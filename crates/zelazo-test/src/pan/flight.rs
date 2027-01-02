@@ -181,6 +181,19 @@ impl HarnessCore {
         }
     }
 
+    /// Lets a box go on that the fingers on a touchpad scrolled at `speed`; whether it does. Pages turn by themselves once
+    /// the wheel rests (`rest_after_wheel`).
+    pub(crate) fn glide_after_wheel(&mut self, key: &NodeKey, (x, y): (f64, f64)) -> bool {
+        let placed = self.rendered.as_ref().and_then(|rendered| rendered.layout.get(key));
+        let pages = placed.and_then(|placed| scroll_pan(self.runtime.node(), placed));
+        if matches!(pages, Some(Rest::Pages(_))) {
+            return false;
+        }
+        let now = self.runtime.clock().now_ms();
+        self.glide_scroll(key.clone(), (-x, -y), now);
+        self.flight.as_ref().is_some_and(|flight| flight.key == *key)
+    }
+
     /// Keeps the boxes that start at their far end where they were (`UiStore::hold_far_starts`), and one that glides on
     /// its way from there.
     pub(crate) fn hold_far_starts(&mut self, starts: &[FarStart]) {
