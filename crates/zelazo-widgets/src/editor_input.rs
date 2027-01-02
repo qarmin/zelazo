@@ -42,6 +42,12 @@ pub enum EditorInput {
         extend: bool,
         x: f32,
     },
+    /// Left or Right on a line with right-to-left letters, where the place beside the caret on the screen need not be
+    /// the one before or behind it in the text.
+    Sideways {
+        position: Position,
+        extend: bool,
+    },
     /// A finger stayed down: the word at the position, unless it lies in the selection already, which stays; without
     /// `on_text`, right of the end of a line, the caret goes there.
     LongPress {
@@ -70,7 +76,7 @@ impl EditorInput {
     fn selects(&self) -> bool {
         match self {
             Self::SelectWord(_) | Self::SelectLine(_) | Self::LongPress { .. } | Self::DragDone => true,
-            Self::Row { extend, .. } | Self::Pointer { extend, .. } => *extend,
+            Self::Row { extend, .. } | Self::Pointer { extend, .. } | Self::Sideways { extend, .. } => *extend,
             Self::Key(Key::Char(letter), modifiers) => *letter == 'a' && modifiers.ctrl,
             Self::Key(key, modifiers) => modifiers.shift && !modifiers.alt && moves_caret(*key),
             _ => false,
@@ -122,7 +128,9 @@ fn edit(editor: &mut Editor, input: EditorInput) -> EditorOutcome {
     match input {
         EditorInput::Key(key, modifiers) => return apply_key(editor, key, modifiers),
         EditorInput::Text(text) => editor.insert(&text),
-        EditorInput::Pointer { position, extend } => editor.place_caret(position, extend),
+        EditorInput::Pointer { position, extend } | EditorInput::Sideways { position, extend } => {
+            editor.place_caret(position, extend);
+        }
         EditorInput::LongPress { position, on_text } => long_press(editor, position, on_text),
         EditorInput::Drag(position) => editor.drag_caret(position),
         EditorInput::DragDone => {}

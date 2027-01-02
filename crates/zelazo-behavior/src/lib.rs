@@ -11,6 +11,7 @@ mod scroll;
 mod selection;
 mod spring;
 mod text_field;
+mod turning;
 mod type_ahead;
 
 pub use access_key::{access_targets, is_pressed_by_access_key, same_letter};
@@ -26,4 +27,5 @@ pub use scroll::{clamp_offset, ensure_visible, max_offset, scroll_by, visible_ro
 pub use selection::ListSelection;
 pub use spring::{SPRING_RATE, SPRING_REST, Spring, Travel};
 pub use text_field::{Preedit, TextField};
+pub use turning::{Sideways, TurningText};
 pub use type_ahead::{TYPE_AHEAD_MS, TypeAhead, starts_with};

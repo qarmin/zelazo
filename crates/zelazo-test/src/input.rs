@@ -12,6 +12,7 @@ use crate::{
     render::Rendered,
     reveal::{Reveal, next_step},
     selector::Selector,
+    turning::Turned,
     undo::EditKind,
 };
 
@@ -467,7 +468,12 @@ impl HarnessCore {
             Key::Delete if !word => EditKind::Delete,
             _ => EditKind::Other,
         };
+        let (key, turned) = match self.step_in_turning(&focus, key, modifiers)? {
+            Turned::Caret(at) => (key, Some(at)),
+            Turned::Key(key) => (key, None),
+        };
         let changed = self.edit_text(&focus, kind, |field| match key {
+            Key::Left | Key::Right if let Some(at) = turned => no_edit(field, |f| f.set_caret(at, extend)),
             Key::Left if word => no_edit(field, |f| f.move_word_left(extend)),
             Key::Left => no_edit(field, |f| f.move_left(extend)),
             Key::Right if word => no_edit(field, |f| f.move_word_right(extend)),

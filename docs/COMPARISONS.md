@@ -275,7 +275,7 @@ Read in the sources of the versions named above (egui 0.37.0, iced 0.14); gpui-c
 | OS accent color as a seed | ✓ `ViewCx::system_accent` | ✗ | ✗ | ? | ? |
 | app zoom and text scale | ✓ Ctrl +, Ctrl - (no text-only scale) | ✓ `set_zoom_factor` | ◐ `scale_factor()` of the app | ? | ✓ `font_size` |
 | per-subtree theme | ◐ colors only (`cx.themed`) | ✓ | ✓ `Themer` | ✓ globals | ✗ |
-| right to left | ◐ base direction per subtree or application, most controls mirrored; never seen with a real RTL font (`TODO.md`) | ✗ | ✗ | ? | ✗ |
+| right to left | ◐ base direction per subtree or application, most controls mirrored, arrows that move the caret as they point; never seen with a real RTL font (`TODO.md`) | ✗ | ✗ | ? | ✗ |
 | icons follow the text color | ✓ SVG as a mask | ✓ `Image::tint` | ? | ✓ `colorize` | ? |
 | a screenshot per theme in tests | ✓ theme is an axis of screen keys, gallery swept in every theme | ✗ manual | ✗ manual | ✗ manual | ✗ manual |
 

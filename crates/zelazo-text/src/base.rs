@@ -51,6 +51,15 @@ impl From<Base> for BaseDirection {
     }
 }
 
+/// The direction the lines of `text` run in where it is painted in an area of `area`: that of its first letter in one
+/// from the left, and always from the right in one from the right.
+pub fn base_direction(text: &str, area: WritingDirection) -> WritingDirection {
+    match Base::in_area(area) {
+        Base::Own => own_direction(text),
+        Base::Given(direction) => direction,
+    }
+}
+
 /// The direction of the first letter outside an isolate, as parley finds it for `BaseDirection::Auto`; left to right
 /// without one.
 fn own_direction(text: &str) -> WritingDirection {

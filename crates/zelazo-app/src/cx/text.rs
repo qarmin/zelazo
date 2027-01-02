@@ -82,6 +82,11 @@ impl ViewCx {
         Some(metrics.caret_offsets(text, &typography, self.direction))
     }
 
+    /// The direction the lines of `text` run in here. `None` without a text engine.
+    pub fn base_direction(&self, text: &str) -> Option<WritingDirection> {
+        Some(self.text_metrics.as_ref()?.base_direction(text, self.direction))
+    }
+
     /// How wide `text` is on one line. `None` as for `caret_offsets`.
     pub fn text_width(&self, text: &str, typography: &str) -> Option<f32> {
         // Where the text turns, its right end may be the edge of a letter in its middle, which no caret stands at.

@@ -4,7 +4,7 @@
 use zelazo_app::{AnyMsg, Key, Modifiers};
 use zelazo_ir::Role;
 
-use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome};
+use crate::{HarnessError, harness::HarnessCore, input::KeyOutcome, turning::mirrored};
 
 /// What a key pressed in a text field means: Command goes to the ends, Option by words, Control with a letter moves and
 /// deletes as in Emacs, which every text field of macOS takes.
@@ -69,7 +69,16 @@ impl HarnessCore {
             return (key, ctrl);
         }
         match self.focused_role() {
-            Some(Role::TextInput | Role::TextArea | Role::SelectableText) => editing_key(key, modifiers),
+            Some(Role::TextInput | Role::TextArea | Role::SelectableText) => {
+                let (read, with) = editing_key(key, modifiers);
+                // Command and an arrow go to that edge, Control with B and F back and forward in the text.
+                let turns = read != key && matches!(key, Key::Left | Key::Right | Key::Char('b' | 'f'));
+                if turns && self.focused_runs_from_right() {
+                    (mirrored(read), with)
+                } else {
+                    (read, with)
+                }
+            }
             _ => (key, modifiers),
         }
     }

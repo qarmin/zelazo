@@ -121,7 +121,7 @@ fn a_selection_covers_the_letters_and_nothing_else() {
             assert!(all[0].0.abs() < 1.0 && all[0].1 > 20.0, "{field}: {all:?}");
 
             h.press_key(Key::Home, Modifiers::NONE).unwrap();
-            h.press_key(Key::Right, Modifiers::SHIFT).unwrap();
+            h.press_key(Key::Left, Modifiers::SHIFT).unwrap();
             let first = selected(&mut h, field, text);
             assert_eq!(first.len(), 1, "{field}: {first:?}");
             let quarter = all[0].1 / 4.0;
@@ -194,5 +194,161 @@ fn code_runs_from_the_left_in_an_area_from_the_right() {
             (places, h.display_list().unwrap().0.commands.len())
         };
         assert_eq!(marks(WritingDirection::Ltr), marks(WritingDirection::Rtl));
+    }
+}
+
+/// Where the caret of `field` stands, from the left edge of its text, and its place in the text.
+fn caret(h: &mut Harness<Fields>, field: &str, text: &str) -> (f32, usize) {
+    let caret = h.rect(format!("{field}-caret").as_str()).expect("the caret").x;
+    let x = caret - h.rect(text).expect("the text").x;
+    let at = if field == "code" {
+        h.app().editor.selections().primary().head
+    } else {
+        let value = if field == "line" { &h.app().line } else { &h.app().area };
+        let cursor = h.runtime().ui().text.get(&NodeKey::new(field)).expect("a caret");
+        value.get(..cursor.caret).expect("a char boundary").chars().count()
+    };
+    (x, at)
+}
+
+/// Presses `key` until the caret stays: the places it goes through, the first included.
+fn walked(h: &mut Harness<Fields>, field: &str, text: &str, key: Key) -> Vec<(f32, usize)> {
+    let mut places = vec![caret(h, field, text)];
+    loop {
+        h.press_key(key, Modifiers::NONE).expect("a key press");
+        let place = caret(h, field, text);
+        if places.last() == Some(&place) {
+            return places;
+        }
+        places.push(place);
+        assert!(places.len() < 50, "{field}: {places:?}");
+    }
+}
+
+#[test]
+fn an_arrow_moves_the_caret_the_way_it_points() {
+    let mixed = format!("ab {WORD} cd");
+    for direction in [WritingDirection::Ltr, WritingDirection::Rtl] {
+        for value in [WORD, mixed.as_str(), &format!("{WORD} ab {WORD}")] {
+            for wrap in [false, true] {
+                for (field, text) in FIELDS {
+                    let mut h = fields_in(direction, value, wrap);
+                    h.focus(field).unwrap();
+                    let from_right = value.starts_with(WORD) || (direction == WritingDirection::Rtl && field != "code");
+                    let (to_start, to_end) = if from_right {
+                        (Key::Right, Key::Left)
+                    } else {
+                        (Key::Left, Key::Right)
+                    };
+                    h.press_key(Key::End, Modifiers::NONE).unwrap();
+                    for (key, last) in [(to_start, 0), (to_end, value.chars().count())] {
+                        let places = walked(&mut h, field, text, key);
+                        let turns = places.windows(2).filter(|pair| match key {
+                            Key::Left => pair[1].0 > pair[0].0 + 0.1,
+                            _ => pair[1].0 < pair[0].0 - 0.1,
+                        });
+                        assert_eq!(turns.count(), 0, "{field} {value} {key:?}: {places:?}");
+                        // A first word against the direction of its line begins in the middle of the line.
+                        if last > 0 || from_right == value.starts_with(WORD) {
+                            assert_eq!(places.last().unwrap().1, last, "{field} {value} {key:?}: {places:?}");
+                        }
+                    }
+                    h.assert_clean();
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_arrow_at_the_end_of_a_line_goes_on_to_the_next_one() {
+    for wrap in [false, true] {
+        for (field, text) in [FIELDS[1], FIELDS[2]] {
+            let mut h = fields(&format!("{WORD}\n{WORD}"), wrap);
+            h.focus(field).unwrap();
+            h.press_key(Key::Home, Modifiers::CTRL).unwrap();
+            let read: Vec<usize> = walked(&mut h, field, text, Key::Left)
+                .iter()
+                .map(|place| place.1)
+                .collect();
+            assert_eq!(read, (0..=9).collect::<Vec<_>>(), "{field}");
+            let back: Vec<usize> = walked(&mut h, field, text, Key::Right)
+                .iter()
+                .map(|place| place.1)
+                .collect();
+            assert_eq!(back, (0..=9).rev().collect::<Vec<_>>(), "{field}");
+            h.assert_clean();
+        }
+    }
+}
+
+#[test]
+fn a_selection_is_let_go_where_the_arrow_points_and_words_follow_the_text() {
+    for wrap in [false, true] {
+        for (field, text) in FIELDS {
+            let mut h = fields(&format!("{WORD} {WORD}"), wrap);
+            h.focus(field).unwrap();
+            let mut press = |key, modifiers| {
+                h.press_key(key, modifiers).unwrap();
+                caret(&mut h, field, text).1
+            };
+            press(Key::Home, Modifiers::NONE);
+            // The code editor goes to where the next word begins.
+            let second = if field == "code" { 5 } else { 4 };
+            assert_eq!(press(Key::Left, Modifiers::CTRL), second, "{field}");
+            assert_eq!(press(Key::Left, Modifiers::CTRL), 9, "{field}");
+            assert_eq!(press(Key::Right, Modifiers::CTRL), 5, "{field}");
+            press(Key::Right, Modifiers::SHIFT);
+            assert_eq!(press(Key::Right, Modifiers::SHIFT), 3, "{field}");
+            assert_eq!(press(Key::Left, Modifiers::NONE), 5, "{field}: its left end");
+            press(Key::Right, Modifiers::SHIFT);
+            assert_eq!(press(Key::Right, Modifiers::NONE), 4, "{field}: its right end");
+            h.assert_clean();
+        }
+    }
+}
+
+#[test]
+fn a_held_arrow_goes_through_a_wrapped_text_of_both_directions() {
+    let text_of = |first: &str, second: &str| format!("{first} 12 {second}, ").repeat(14) + "\n" + first;
+    for (value, direction) in [
+        (text_of("one two", WORD), WritingDirection::Ltr),
+        (text_of(WORD, "one two"), WritingDirection::Ltr),
+        (text_of("one two", WORD), WritingDirection::Rtl),
+    ] {
+        let from_right = value.starts_with(WORD) || direction == WritingDirection::Rtl;
+        let (forward, back) = if from_right {
+            (Key::Left, Key::Right)
+        } else {
+            (Key::Right, Key::Left)
+        };
+        let mut h = fields_in(direction, &value, false);
+        h.focus("area").unwrap();
+        let mut hold = |start, key| {
+            h.press_key(start, Modifiers::CTRL).unwrap();
+            (0..value.chars().count() + 10).for_each(|_| {
+                h.press_key(key, Modifiers::NONE).unwrap();
+            });
+            h.runtime().ui().text[&NodeKey::new("area")].caret
+        };
+        assert!(hold(Key::Home, forward) > value.find('\n').unwrap(), "{value}");
+        assert!(hold(Key::End, back) < 10, "{value}");
+        h.assert_clean();
+    }
+}
+
+#[test]
+fn command_and_an_arrow_go_to_that_edge() {
+    for (value, left) in [(WORD, WORD.len()), ("abcd", 0)] {
+        let mut h = fields(value, false);
+        h.set_apple_keys(true);
+        h.focus("line").unwrap();
+        let mut press = |key, modifiers| {
+            h.press_key(key, modifiers).unwrap();
+            h.runtime().ui().text[&NodeKey::new("line")].caret
+        };
+        let right = value.len() - left;
+        assert_eq!(press(Key::Right, Modifiers::CTRL), right);
+        assert_eq!(press(Key::Left, Modifiers::CTRL), left);
     }
 }

@@ -47,6 +47,9 @@ pub trait TextMetrics: Send + Sync {
     /// `direction` is that of the area the text is painted in, here and below.
     fn caret_offsets(&self, text: &str, typography: &Typography, direction: WritingDirection) -> Arc<[f32]>;
 
+    /// The direction the lines of `text` run in: that of its first letter in an area from the left.
+    fn base_direction(&self, text: &str, direction: WritingDirection) -> WritingDirection;
+
     /// Where a caret stands in `text` wrapped at `width`: `chars + 1` places, each `(x, line)`. `None` from metrics
     /// that cannot wrap.
     fn wrapped_carets(

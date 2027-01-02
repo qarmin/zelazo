@@ -22,6 +22,7 @@ mod lines;
 mod long;
 mod metrics;
 mod selected;
+mod turning;
 mod wrap;
 
 use columns::{Columns, Frame, is_on_text, place, row_width, shown_whole, text_position};
@@ -416,6 +417,7 @@ impl<'a> CodeEditor<'a> {
         let key_map = Arc::clone(&down_map);
         let (caret, goal) = (self.caret, self.editor.row_goal());
         let line_key = self.line_key();
+        let turning = self.turning_line(&key_map.0);
         let (released, read_only) = (self.editor.is_released(), self.read_only);
         let editor = Element::new(self.key, Role::TextArea)
             .named(self.name.clone())
@@ -439,6 +441,9 @@ impl<'a> CodeEditor<'a> {
                         extend: modifiers.shift,
                         x,
                     }));
+                }
+                if let Some(input) = turning.as_ref().and_then(|line| line.input(key, modifiers)) {
+                    return Some(on_key(input));
                 }
                 handles_key(key, modifiers).then(|| on_key(EditorInput::Key(key, modifiers)))
             })

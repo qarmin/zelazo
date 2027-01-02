@@ -1,8 +1,9 @@
 //! Text areas: the caret moves by the lines the text is wrapped into, as the area paints them.
 use zelazo_app::{AnyMsg, Key, Modifiers};
-use zelazo_behavior::{TextField, byte_to_char, char_to_byte};
+use zelazo_behavior::{TextField, TurningText, byte_to_char, char_to_byte};
 use zelazo_ir::{Node, NodeKey, Role, Value, WritingDirection};
 use zelazo_layout::Point;
+use zelazo_text::base_direction;
 use zelazo_theme::Typography;
 
 use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome, pointer, undo::EditKind};
@@ -43,6 +44,12 @@ pub(crate) struct Wrapped {
 }
 
 impl Wrapped {
+    /// `None` for a text without right-to-left letters.
+    pub(crate) fn turning(&self) -> Option<TurningText> {
+        let base = base_direction(&self.value, self.direction);
+        TurningText::new(&self.value, self.places.iter().copied(), base)
+    }
+
     /// The place on `line` nearest to `x`, as a char index.
     fn nearest_on(&self, line: u32, x: f32) -> Option<usize> {
         self.places

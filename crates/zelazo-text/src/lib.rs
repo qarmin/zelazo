@@ -14,6 +14,7 @@ mod quick;
 mod shaped;
 mod style;
 
+pub use base::base_direction;
 pub use carets::{CaretPlace, SelectedSpan};
 pub use colored::{GlyphPicture, LARGEST_PICTURE, PlacedBitmap, picture_box, picture_of};
 pub use decoration::{DecorationBar, DecorationLine, PartBox, decoration_bars, part_bars};

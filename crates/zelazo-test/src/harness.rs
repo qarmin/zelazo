@@ -36,6 +36,10 @@ impl TextMetrics for EngineMetrics {
         self.0.with(|engine| engine.caret_offsets(text, typography, direction))
     }
 
+    fn base_direction(&self, text: &str, direction: WritingDirection) -> WritingDirection {
+        zelazo_text::base_direction(text, direction)
+    }
+
     fn wrapped_carets(
         &self,
         text: &str,
