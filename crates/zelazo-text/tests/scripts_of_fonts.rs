@@ -1,5 +1,6 @@
 //! Scripts the bundled fonts lack, set with small cuts of the Noto fonts: whose shapes Han characters take, the
-//! punctuation between Latin and Han, conjuncts and reordered vowels.
+//! punctuation between Latin and Han, particles of Hangul after Latin, conjuncts and reordered vowels, marks over Thai and
+//! Lao letters.
 
 use zelazo_text::{GlyphPath, HanVariant, ShapedText, TextEngine, glyph_path};
 use zelazo_theme::{FontFamily, TextAdvances, TextHinting, Typography};
@@ -9,6 +10,9 @@ const REGIONS: &[u8] = include_bytes!("fonts/NotoSansCJK-Partial.ttc");
 /// The Japanese family alone, with the other shapes behind `locl`.
 const EVERY_SHAPE: &[u8] = include_bytes!("fonts/NotoSansCJKjp-Partial.otf");
 const DEVANAGARI: &[u8] = include_bytes!("fonts/NotoSansDevanagari-Partial.ttf");
+const HANGUL: &[u8] = include_bytes!("fonts/NotoSansCJKkr-Partial.otf");
+const THAI: &[u8] = include_bytes!("fonts/NotoSansThai-Partial.ttf");
+const LAO: &[u8] = include_bytes!("fonts/NotoSansLao-Partial.ttf");
 
 /// "Straight", with a stroke more or less by language.
 const STRAIGHT: &str = "\u{76f4}";
@@ -122,6 +126,100 @@ fn latin_letters_beside_han_keep_their_font_and_place() {
     let faces: Vec<_> = mixed.runs.iter().map(|run| run.face.clone()).collect();
     assert_eq!(faces.first(), faces.last(), "Latin after Han is the bundled font again");
     assert!(faces.len() > 1);
+}
+
+/// Glyph and place of everything in a line, the place from its left end and baseline.
+fn places(shaped: &ShapedText) -> Vec<(u32, f32, f32)> {
+    let baseline = shaped
+        .runs
+        .first()
+        .and_then(|run| run.glyphs.first())
+        .map_or(0.0, |glyph| glyph.y);
+    let glyphs = shaped.runs.iter().flat_map(|run| &run.glyphs);
+    glyphs
+        .map(|glyph| (glyph.id, glyph.x.round(), (glyph.y - baseline).round()))
+        .collect()
+}
+
+/// A text in a script of `font`, and its glyphs with their places as `HarfBuzz` 15.0.0 sets them.
+type Set = (&'static str, &'static [(u32, f32, f32)]);
+
+/// `text` beside Latin letters stands as it does alone, in one font, with the Latin letters in theirs.
+fn stands_beside_latin(font: &[u8], sets: &[Set]) {
+    let mut engine = with_font(font);
+    let latin = engine.shape("OK", &body(), None);
+    for (text, glyphs) in sets {
+        let alone = engine.shape(text, &body(), None);
+        assert_eq!(places(&alone), *glyphs, "{text:?}");
+        assert!(engine.can_draw(text), "{text:?}");
+        let mixed = engine.shape(&format!("OK{text}OK"), &body(), None);
+        let moved = |by: f32| move |&(id, x, y): &(u32, f32, f32)| (id, (x + by).round(), y);
+        let mut expected = places(&latin);
+        let end = latin.width + alone.width;
+        expected.extend(places(&alone).iter().map(moved(latin.width)));
+        expected.extend(places(&latin).iter().map(moved(end)));
+        let found = places(&mixed);
+        assert_eq!(found.len(), expected.len(), "{text:?}");
+        for (found, expected) in found.iter().zip(&expected) {
+            assert_eq!((found.0, found.2), (expected.0, expected.2), "{text:?}");
+            assert!((found.1 - expected.1).abs() <= 1.0, "{text:?}: {found:?} {expected:?}");
+        }
+        let [before, script, after] = mixed.runs.as_slice() else {
+            panic!("{text:?} is taken apart into {} runs", mixed.runs.len());
+        };
+        assert_eq!(before.face, after.face);
+        assert_ne!(before.face, script.face);
+    }
+}
+
+/// A file name from a Mac has its syllables taken apart into letters; they are the same glyph.
+#[test]
+fn a_particle_of_hangul_after_latin_is_one_syllable_however_it_is_written() {
+    stands_beside_latin(
+        HANGUL,
+        &[
+            ("\u{c740}", &[(6, 0.0, 0.0)]),
+            ("\u{110b}\u{1173}\u{11ab}", &[(6, 0.0, 0.0)]),
+            ("\u{ac00}\u{c740}", &[(5, 0.0, 0.0), (6, 920.0, 0.0)]),
+        ],
+    );
+}
+
+#[test]
+fn marks_over_thai_and_lao_letters_stand_as_harfbuzz_sets_them() {
+    stands_beside_latin(
+        THAI,
+        &[
+            // A vowel over the letter and a tone over the vowel.
+            (
+                "\u{e17}\u{e35}\u{e48}",
+                &[(21, 0.0, 0.0), (15, 606.0, 0.0), (5, 606.0, 0.0)],
+            ),
+            // The ring of the vowel am goes under the tone, and its other half after the letter.
+            (
+                "\u{e19}\u{e49}\u{e33}",
+                &[(11, 0.0, 0.0), (9, 613.0, 0.0), (8, 584.0, 0.0), (13, 613.0, 0.0)],
+            ),
+            // A vowel under the letter.
+            (
+                "\u{e1b}\u{e39}\u{e48}",
+                &[(12, 0.0, 0.0), (19, 591.0, 0.0), (4, 606.0, 0.0)],
+            ),
+        ],
+    );
+    stands_beside_latin(
+        LAO,
+        &[
+            (
+                "\u{e97}\u{eb5}\u{ec8}",
+                &[(1, 0.0, 0.0), (4, 144.0, 0.0), (11, 450.0, 0.0)],
+            ),
+            (
+                "\u{e99}\u{ec9}\u{eb3}",
+                &[(2, 0.0, 0.0), (18, 280.0, 0.0), (3, 614.0, 0.0)],
+            ),
+        ],
+    );
 }
 
 /// The glyphs and advances are those of `HarfBuzz` 15.0.0 on the same file, whose em is 1000 units.
