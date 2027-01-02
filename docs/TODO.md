@@ -95,7 +95,7 @@ Reported by mykrut (its `docs/EXTERNAL_DEPS.md` and comments in its code, where 
 
 - Whether a node that hears only a drag or a press of the pointer is a Tab stop at all (an application can take one out of the Tab order with `Element::skipped_by_tab`).
 - Verify: `WindowRequest::FocusFor(token)` (`crates/zelazo-shell/src/activation.rs`) sends the `xdg-activation` token for the right surface and mutter takes the request without an error; that the window really comes to the front was not seen, as it needs a token of a program that had the focus and was just clicked.
-- Verify: carrying by a finger (`Element::carries`) on a real touch screen, where a drag of such a node does not pan the list it is in, and in a real window at all: the harness and the window share the code, only the harness was tried.
+- Verify: carrying by a finger (`Element::carries`) on a real touch screen, where a drag of such a node does not pan the list it is in (with a mouse the files of the gallery's tree were carried under Xvfb), and any carrying on Wayland, Windows and macOS.
 - Dragging to another window of the application (`Element::carries`): only the nodes of the window the drag began in hear it. The rows of a `table` and a `tree_view` and the cells of a `virtual_grid` take things on them (`takes_on_rows`, `takes_on_cells`), but only a `virtual_list` takes them between its rows and lets the user put those in another order (`reorderable`, `takes_dropped`). In a `table` with `carries_rows` no rubber band begins, not even beside the rows. A carried node cannot be moved by the keyboard alone.
 
 Found by writing a mail program, a Git client, a music player, a database browser and a kanban board with zelazo:
