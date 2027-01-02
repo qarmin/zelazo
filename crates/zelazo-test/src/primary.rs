@@ -34,9 +34,9 @@ impl HarnessCore {
         value.get(range).filter(|text| !text.is_empty()).map(str::to_owned)
     }
 
-    /// A middle click in a field: the caret goes there and the primary selection is typed. Nothing happens in a field
+    /// A middle click in a field: the caret goes there and the primary selection is typed; whether it is. Nothing happens in a field
     /// that takes no text, or when nothing is selected anywhere.
-    pub(crate) fn paste_selection(&mut self, key: &NodeKey, point: zelazo_layout::Point) -> Result<(), HarnessError> {
+    pub(crate) fn paste_selection(&mut self, key: &NodeKey, point: zelazo_layout::Point) -> Result<bool, HarnessError> {
         if self.edits_its_own_text(key) {
             return self.paste_into_editor(key, point);
         }
@@ -46,17 +46,20 @@ impl HarnessCore {
             .find(key)
             .is_some_and(|node| !node.state.disabled && !node.state.read_only);
         if !takes_text || self.text_caret_at(key, point)?.is_none() {
-            return Ok(());
+            return Ok(false);
         }
         let reading = self.runtime.platform().read_primary_selection();
         let text = self.read_soon(reading, key);
         if text.is_none() && self.late_paste.is_none() {
-            return Ok(());
+            return Ok(false);
         }
         self.ime_finish()?;
         self.place_text_caret(key, point, false, 1)?;
         self.runtime.focus_by_pointer(key)?;
-        text.map_or(Ok(()), |text| self.paste(key, text).map(drop))
+        if let Some(text) = text {
+            self.paste(key, text)?;
+        }
+        Ok(true)
     }
 
     /// A text field that keeps its text and caret in the application, such as a code editor.
@@ -67,15 +70,15 @@ impl HarnessCore {
     }
 
     /// The same for such a field: it hears a press where the pointer is, which puts its caret there, and the text.
-    fn paste_into_editor(&mut self, key: &NodeKey, point: zelazo_layout::Point) -> Result<(), HarnessError> {
+    fn paste_into_editor(&mut self, key: &NodeKey, point: zelazo_layout::Point) -> Result<bool, HarnessError> {
         let node = self.runtime.node().find(key);
         if node.is_none_or(|node| node.state.disabled || node.state.read_only) {
-            return Ok(());
+            return Ok(false);
         }
         let reading = self.runtime.platform().read_primary_selection();
         let text = self.read_soon(reading, key);
         if text.is_none() && self.late_paste.is_none() {
-            return Ok(());
+            return Ok(false);
         }
         self.ime_finish()?;
         self.runtime.focus_by_pointer(key)?;
@@ -88,7 +91,10 @@ impl HarnessCore {
                 EventData::PointerDown,
             )?;
         }
-        text.map_or(Ok(()), |text| self.type_into(key, &text))
+        if let Some(text) = text {
+            self.type_into(key, &text)?;
+        }
+        Ok(true)
     }
 
     /// The text selected last in this run, which a middle click pastes; it starts empty and is never the system's.

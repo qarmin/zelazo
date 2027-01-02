@@ -165,6 +165,7 @@ pub struct WindowOptions {
     /// Whether and how fast the text caret blinks; `ZELAZO_CARET_BLINK=0` makes it steady whatever this says.
     pub caret_blink: CaretBlink,
     pub wheel_step: WheelStep,
+    pub middle_scroll: MiddleScroll,
     /// The application's clock stands from the start and only control requests move it (`window {clock_frozen}`
     /// lets it run): pictures of a moving screen are reproducible. `ZELAZO_CLOCK=frozen` does the same.
     pub frozen_clock: bool,
@@ -281,6 +282,17 @@ impl CaretBlink {
     }
 }
 
+/// Whether a press of the middle button over what scrolls, where nothing else takes it, makes that follow the pointer.
+/// `ZELAZO_MIDDLE_SCROLL` (`1` or `0`) goes before it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MiddleScroll {
+    /// On Windows only, whose programs do so; on Linux that button pastes, on macOS it has no habit.
+    #[default]
+    System,
+    On,
+    Off,
+}
+
 /// How far one notch of a mouse wheel scrolls, in units of layout: 40 by default (egui's step; Slint and iced take
 /// 60). A wheel that reports pixels scrolls by those instead.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -333,6 +345,15 @@ impl WindowOptions {
             CaretBlink::Steady
         } else {
             self.caret_blink
+        }
+    }
+
+    pub(crate) fn middle_scrolls(&self) -> bool {
+        match (std::env::var("ZELAZO_MIDDLE_SCROLL").as_deref(), self.middle_scroll) {
+            (Ok("1"), _) => true,
+            (Ok("0"), _) | (_, MiddleScroll::Off) => false,
+            (_, MiddleScroll::On) => true,
+            (_, MiddleScroll::System) => cfg!(windows),
         }
     }
 

@@ -92,7 +92,8 @@ pub use fonts::FontSource;
 pub use frame_log::{FramePacing, FrameRecord};
 pub use identity::WindowIcon;
 pub use options::{
-    CaretBlink, GlProgramCache, Renderer, ShellError, SlowFrameWatch, WheelStep, WindowMode, WindowOptions,
+    CaretBlink, GlProgramCache, MiddleScroll, Renderer, ShellError, SlowFrameWatch, WheelStep, WindowMode,
+    WindowOptions,
 };
 pub use platform::{PlatformKind, SystemPlatform, platform_for};
 pub use session::{Paint, Scene, Session};

@@ -96,7 +96,11 @@ impl HarnessCore {
     /// Whether something shows or was told that the pointer is over it, so it has to hear that the pointer left.
     pub fn is_pointer_noticed(&self) -> bool {
         let ui = self.runtime.ui();
-        ui.hover.is_some() || ui.scroller.is_some() || !self.hovering.is_empty() || self.runtime.view_reads_hints()
+        self.middle_scroll.is_some()
+            || ui.hover.is_some()
+            || ui.scroller.is_some()
+            || !self.hovering.is_empty()
+            || self.runtime.view_reads_hints()
     }
 
     /// The hovered node and its ancestors that listen for hover, from the node outwards.

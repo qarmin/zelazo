@@ -6,6 +6,7 @@ mod crossing;
 mod cursor;
 mod faults;
 mod hints;
+mod middle_scroll;
 mod moves;
 mod pick;
 mod pinch;

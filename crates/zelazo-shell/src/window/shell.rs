@@ -169,6 +169,7 @@ impl Shell {
             Some(half_period_ms) => session.set_caret_blink_ms(half_period_ms),
             None => session.set_caret_steady(true),
         }
+        session.harness_mut().set_middle_scrolls(options.middle_scrolls());
         session.set_trace_input(options.trace_input || std::env::var_os("ZELAZO_TRACE_INPUT").is_some());
         session.set_debug_overlay(options.debug_overlay || std::env::var_os("ZELAZO_DEBUG_OVERLAY").is_some());
         if options.still || std::env::var("ZELAZO_STILL").as_deref() == Ok("1") {

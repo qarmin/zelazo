@@ -63,6 +63,7 @@ impl HarnessCore {
 
     /// Lets go of every key held: the window lost the keyboard, and their releases go to another one.
     pub fn release_keys(&mut self) -> Result<(), HarnessError> {
+        self.end_middle_scroll();
         while let Some(key) = self.key_presses.held() {
             self.release_key(key, Modifiers::NONE)?;
         }

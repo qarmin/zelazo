@@ -128,6 +128,8 @@ impl<A: App> Session<A> {
                 self.held = self.harness().held_button();
             }
             pressed
+        } else if button == PointerButton::Middle && self.harness().middle_scroll_held() {
+            self.harness_mut().button_up(at, button).map(drop)
         } else if self.held == Some(button) {
             // The last moves are still dragged.
             self.harness_mut();

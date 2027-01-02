@@ -47,6 +47,9 @@ impl HarnessCore {
     /// is a text field that can be edited. A node that is held pressed decides instead, wherever the pointer went, and
     /// what is carried (`Element::carries`) before that.
     pub fn cursor_at(&self, x: f32, y: f32) -> Cursor {
+        if self.middle_scrolling().is_some() {
+            return Cursor::Move;
+        }
         if let Some(cursor) = self.carry_cursor().or_else(|| self.text_move_cursor()) {
             return cursor;
         }
@@ -235,6 +238,12 @@ impl HarnessCore {
         self.close_hints(Reason::Pointer);
         self.ime_finish()?;
         let point = self.point_of(aim)?;
+        // The press that stops a scrolling box presses nothing, as in browsers.
+        if self.end_middle_scroll() {
+            self.pointer = point;
+            self.sync_pointer();
+            return Ok(());
+        }
         let landed = self.landed(aim.target.as_ref(), point);
         if !self.lands_on_keyboard(point)? {
             self.press_outside(aim.target.as_ref(), landed.as_ref())?;

@@ -242,6 +242,7 @@ An application adds its own on top; the one worth copying is `--screen <id>` (a 
 | `ZELAZO_FAIL_FRAME=3,2` | the first renderer of every window fails on its third frame (wgpu loses its device), the one that takes over on its second, and so on | what an application makes of a lost graphics card: its decoders get a new `RenderDevice`, the window another renderer |
 | `ZELAZO_DEBUG_OVERLAY=1` | the overlay from the start | as `--debug-overlay` |
 | `ZELAZO_CARET_BLINK=0` | the caret is steady (`WindowOptions::caret_blink: CaretBlink::Steady` in code) | comparing the window's pixels with a screenshot |
+| `ZELAZO_MIDDLE_SCROLL=1` or `0` | a press of the middle button scrolls, or does not, whatever the system (`WindowOptions::middle_scroll`) | trying on Linux what users of Windows have |
 | `ZELAZO_CLOCK=frozen` | the application's clock stands from the first frame; only requests move it (`clock`, `wait`, an input with a time), `window {"clock_frozen": false}` lets it run | pictures of a window taken by a script right after it starts |
 | `ZELAZO_GPU_TIME=1` | the GPU time of every frame in `window` and `stats.window`, not only of frames with the debug overlay | whether a screen is GPU-bound, from a script; costs CPU on some drivers (Vivante) |
 | `ZELAZO_STILL=1` | as `--still`; `window {"still": false}` lets it move again | pictures of a live window with a spinner or a clock on screen; with `ZELAZO_CLOCK=frozen` also timers and transitions stand |

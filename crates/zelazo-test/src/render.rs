@@ -97,6 +97,7 @@ impl HarnessCore {
             .into_iter()
             .chain(self.next_flight_ms())
             .chain(self.next_edge_ms())
+            .chain(self.next_middle_scroll_ms())
             .chain(self.next_crossing_ms())
             .chain(self.next_drag_rest_ms())
             .chain(self.next_press_rest_ms())
@@ -408,6 +409,7 @@ impl HarnessCore {
         let dropped = self.memory.dropped_list.take();
         let drawn = (self.rendered.as_ref().map(|rendered| &*rendered.list)).or(dropped.as_deref());
         self.animation.1 = (self.animation.0).apply_in(&mut scene.list, &scene.motions, now, placed, &unseen, drawn);
+        self.draw_middle_scroll(&mut scene.list, &layout);
         let background = theme.color.get("background").copied().unwrap_or(Color::rgb(0, 0, 0));
         let previous = self.rendered.take();
         self.memory.spare_list = previous.as_ref().map(|previous| Arc::clone(&previous.list));

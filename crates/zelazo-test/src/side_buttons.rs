@@ -80,16 +80,23 @@ impl HarnessCore {
         if button == PointerButton::Primary {
             return self.release(selector);
         }
-        if self.held_button() != Some(button) {
+        let steers = button == PointerButton::Middle && self.middle_scroll_held();
+        if self.held_button() != Some(button) && !steers {
             return Ok(None);
         }
         let aim = self.aim(selector)?;
         let point = self.point_of(&aim)?;
+        if steers {
+            return self.release_middle_scroll(point).map(|()| None);
+        }
         self.let_go(point)
     }
 
     fn click_of(&mut self, selector: Selector, button: PointerButton) -> Result<Option<AnyMsg>, HarnessError> {
         let pressed = self.side_press(selector, button, Modifiers::NONE)?;
+        if self.middle_scroll_held() {
+            self.release_middle_scroll(None)?;
+        }
         if self.held_button() != Some(button) {
             return Ok(pressed);
         }
@@ -108,6 +115,10 @@ impl HarnessCore {
         let point = self
             .point_of(&aim)?
             .ok_or_else(|| HarnessError::NoSuchNode("a point to click".to_owned()))?;
+        if self.end_middle_scroll() {
+            self.pointer = None;
+            return self.hover((point.x, point.y)).map(|()| None);
+        }
         self.ensure_frame()?;
         let wanting = match self.hit_layout() {
             Some(layout) => layout
@@ -122,10 +133,14 @@ impl HarnessCore {
         self.press_outside(target, landed.as_ref())?;
         self.press_inside(landed.as_ref())?;
         let Some(key) = wanting else {
-            if button == PointerButton::Middle
-                && let Some(field) = &aim.target
-            {
-                self.paste_selection(field, point)?;
+            if button == PointerButton::Middle {
+                let pasted = match &aim.target {
+                    Some(field) => self.paste_selection(field, point)?,
+                    None => false,
+                };
+                if !pasted {
+                    self.start_middle_scroll(point);
+                }
             }
             return Ok(None);
         };

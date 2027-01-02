@@ -100,6 +100,7 @@ impl HarnessCore {
     pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> Result<Option<NodeKey>, HarnessError> {
         self.close_hints(Reason::Scroll);
         self.show_focus_first()?;
+        self.end_middle_scroll();
         let point = Point { x, y };
         let held = self.wheel_hold.take().filter(|hold| hold.lasts(self, point));
         let boxes = self.wheel_boxes(point)?;

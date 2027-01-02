@@ -39,6 +39,7 @@ mod list_keys;
 mod lost_press;
 mod masks;
 mod memory;
+mod middle_scroll;
 mod modal_focus;
 mod monkey;
 mod overrides;

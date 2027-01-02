@@ -51,6 +51,11 @@ impl HarnessCore {
     pub fn hover(&mut self, selector: impl Into<Selector>) -> Result<(), HarnessError> {
         let mut aim = self.aim(selector)?;
         if let Some(point) = aim.point
+            && self.middle_scroll_to(point)
+        {
+            return Ok(());
+        }
+        if let Some(point) = aim.point
             && self.on_scroll_bar(point)?
         {
             aim.target = None;
@@ -77,6 +82,10 @@ impl HarnessCore {
     }
 
     pub fn pointer_leave(&mut self) {
+        // The button held tells where the pointer is outside the window too.
+        if self.middle_scroll_held() {
+            return;
+        }
         self.lose_press();
     }
 

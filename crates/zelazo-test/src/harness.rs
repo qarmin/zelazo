@@ -212,6 +212,9 @@ pub struct HarnessCore {
     /// What glides on after a release at speed.
     pub(crate) flight: Option<crate::pan::Flight>,
     pub(crate) edge_scroll: Option<crate::edge_scroll::EdgeScroll>,
+    /// Whether a press of the middle button scrolls, and the box it scrolls now.
+    pub(crate) middle_scrolls: bool,
+    pub(crate) middle_scroll: Option<crate::middle_scroll::MiddleScroll>,
     pub(crate) crossing: Option<crate::crossing::Crossing>,
     /// The item of an open menu the pointer moved onto after the last key.
     pub(crate) pointed_item: Option<NodeKey>,
@@ -311,6 +314,8 @@ impl HarnessCore {
             late_focus: None,
             flight: None,
             edge_scroll: None,
+            middle_scrolls: false,
+            middle_scroll: None,
             crossing: None,
             pointed_item: None,
             calm: None,
@@ -493,6 +498,7 @@ impl HarnessCore {
             self.fly()?;
         }
         self.scroll_at_edge()?;
+        self.scroll_by_middle()?;
         self.end_crossing()?;
         self.end_drag_rest()?;
         self.end_press_rest()?;

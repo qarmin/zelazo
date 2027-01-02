@@ -152,6 +152,7 @@ mod menu_button;
 mod menu_key;
 mod menu_pointed;
 mod modal_keys;
+mod middle_scroll;
 mod moved_child;
 mod named_tasks;
 mod named_timers;

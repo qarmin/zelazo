@@ -343,6 +343,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | a list glides on after the fingers left the touchpad, on Linux too, which sends no momentum (`crates/zelazo-shell/src/session/touchpad.rs`) | yes |
 | keys nothing else wants scroll the box around the focus, or the largest one (arrows, page keys, Home, End; `scroll_keys.rs`, same place) | yes |
 | wheel: the box that scrolls keeps the wheel while it turns, Shift turns it sideways (`wheel_hold.rs`, same place) | yes |
+| a press of the middle button makes the box under it follow the pointer, on Windows by default (`middle_scroll.rs`, same place) | yes |
 | on-screen keyboard of the application, page that pans for the keyboard | yes |
 | files dropped in; internal drag and drop; rubber-band selection; files dragged out | partial (files out only on X11, `Task::start_file_drag`) |
 | clipboard: text, files, content in several formats at once (a picture, HTML with its text; every format on Linux only); the primary selection of X11 and Wayland (selected text pasted by a middle click); native file chooser | yes (through the `Platform` trait and `Task`; `zenity`, `kdialog`, with the `file-portal` feature the desktop portal; on Windows the common dialogs through `powershell.exe`) |
