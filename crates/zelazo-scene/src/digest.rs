@@ -61,7 +61,10 @@ pub(crate) fn digest_of(node: &Node) -> u64 {
     bytes.tag(u8::from(effects.part));
     bytes.tag(u8::from(effects.steady) | u8::from(effects.lit_whole) << 1);
     bytes.tag(effects.focus_ring.map_or(u8::MAX, zelazo_ir::FocusRing::bits));
-    bytes.tag(effects.fit.map_or(u8::MAX, zelazo_ir::MediaFit::bits));
+    bytes.tag(u8::from(effects.fit.is_some()));
+    for word in effects.fit.into_iter().flat_map(zelazo_ir::MediaFit::bits) {
+        bytes.word(word);
+    }
     bytes.tag(effects.sampling.map_or(u8::MAX, zelazo_ir::Sampling::bits));
     bytes.tag(u8::from(effects.backdrop_blur.is_some()));
     bytes.float(effects.backdrop_blur.map_or(0.0, |blur| blur.0));

@@ -210,6 +210,7 @@ mod shortcuts;
 mod shortened_hint;
 mod side_buttons;
 mod size_reads;
+mod sliced_frame;
 mod slider_fills;
 mod sliders;
 mod slow_frames;

@@ -1,9 +1,9 @@
 use std::{ops::Range, sync::Arc};
 
 use vello_cpu::{Pixmap, kurbo::Affine, peniko::ImageQuality};
-use zelazo_ir::{MediaFit, Sampling};
+use zelazo_ir::{MediaFit, NineSlice, Sampling};
 use zelazo_layout::Rect;
-use zelazo_scene::{Command, Radii, Rgba8Image};
+use zelazo_scene::{Command, Op, Radii, Rgba8Image};
 use zelazo_theme::Color as ThemeColor;
 use zelazo_video::{PixelFormat, VideoFrame};
 
@@ -147,7 +147,22 @@ pub(crate) fn draw_or_missing(
         fill(surface, rect, Radii::ZERO, ThemeColor::rgba(255, 0, 255, 90));
         return;
     };
-    draw_pixmap(surface, (rect, fit), sampling, pixmap);
+    match fit {
+        MediaFit::Sliced(slice) if matches!(command.op, Op::Image { .. }) => {
+            draw_sliced(surface, rect, slice, sampling, pixmap);
+        }
+        _ => draw_pixmap(surface, (rect, fit), sampling, pixmap),
+    }
+}
+
+fn draw_sliced(surface: &mut Surface<'_>, rect: Rect, slice: NineSlice, sampling: Sampling, pixmap: &Arc<Pixmap>) {
+    let texels = (u32::from(pixmap.width()), u32::from(pixmap.height()));
+    let boxed = [rect.x, rect.y, rect.width, rect.height];
+    for piece in slice.pieces(boxed, texels, sampling == Sampling::Linear) {
+        let [x, y, width, height] = piece.area;
+        let area = Rect::new(x, y, width, height);
+        draw_placed(surface, (area, MediaFit::Fill), piece.picture, sampling, pixmap);
+    }
 }
 
 /// `pixmap` placed in `rect` as `fit` says, sampled as `sampling` says.

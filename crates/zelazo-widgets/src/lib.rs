@@ -168,7 +168,7 @@ pub use option_sections::OptionSections;
 pub use pager::{Pager, pager, pager_pages_key};
 pub use pagination::{PaginationLabels, pagination, pagination_labeled};
 pub use palette_state::{Command, PaletteInput, PaletteState, command_for};
-pub use picture::picture_box;
+pub use picture::{picture_box, sliced_frame};
 pub use progress::{indeterminate_bar, progress_bar, skeleton, spinner};
 pub use radio::{RADIO_DOT, Radio, RadioGroup, radio, radio_group};
 pub use range_slider::{RangeEnd, RangeInput, RangeSlider, RangeState, range_slider};

@@ -70,7 +70,7 @@ impl<'a> Pictures<'a> {
             } => {
                 let Some(image) = assets.image(source) else { return };
                 let size = (image.width, image.height);
-                let [_, _, width, height] = fit.place([rect.x, rect.y, rect.width, rect.height], size);
+                let (width, height) = fit.drawn([rect.x, rect.y, rect.width, rect.height], size);
                 self.stretched
                     .extend(judge_shape(&command.key, source, size, (width, height)));
                 let before = self.largest.get(source.as_str());

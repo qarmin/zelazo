@@ -316,7 +316,7 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | gradients (linear, radial, conic), shadows, background blur, dashed and open borders, per-corner radii | yes |
 | transitions of colors, opacity and transforms without a view rebuild (ease, spring), reduced motion | yes |
 | lines, polygons, arcs, charts (line, bar, area) | yes |
-| SVG and raster images (PNG, JPEG, TIFF), tinting, mipmaps, pixelated sampling | yes |
+| SVG and raster images (PNG, JPEG, TIFF), tinting, mipmaps, pixelated sampling, borders that keep their size (nine-slice; edges stretched, not repeated) | yes |
 
 #### Text
 

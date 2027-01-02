@@ -7,10 +7,6 @@ use zelazo_theme::{Color, Shadow, TextRaster, Typography};
 
 use crate::{fingerprint::Fingerprint, ink::InkReach, radii::Radii};
 
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde's skip_serializing_if hands over a reference"
-)]
 fn is_fill(fit: &MediaFit) -> bool {
     *fit == MediaFit::Fill
 }
@@ -393,7 +389,7 @@ impl Op {
                 .tag(4)
                 .rect(*rect)
                 .text(source)
-                .tag(fit.bits())
+                .fit(*fit)
                 .color(*tint)
                 .tag(sampling.bits()),
             Self::Video {
@@ -406,7 +402,7 @@ impl Op {
                 .tag(5)
                 .rect(*rect)
                 .text(source)
-                .tag(fit.bits())
+                .fit(*fit)
                 .color(*tint)
                 .tag(sampling.bits()),
             Self::Canvas { rect, source, tint } => hasher.tag(6).rect(*rect).text(source).color(*tint),

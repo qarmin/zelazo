@@ -8,6 +8,8 @@ mod backdrop;
 mod common_corners;
 #[path = "../common/pictures.rs"]
 mod common_pictures;
+#[path = "../common/sliced.rs"]
+mod common_sliced;
 mod corners;
 #[cfg(target_os = "linux")]
 mod dmabuf;
@@ -19,6 +21,7 @@ mod oriented;
 mod pictures;
 mod regions;
 mod round_clip;
+mod sliced;
 #[path = "../common/strided.rs"]
 mod strided;
 mod turned;

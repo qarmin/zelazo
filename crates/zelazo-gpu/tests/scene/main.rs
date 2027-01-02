@@ -7,6 +7,8 @@ mod backdrop;
 mod common_corners;
 #[path = "../common/pictures.rs"]
 mod common_pictures;
+#[path = "../common/sliced.rs"]
+mod common_sliced;
 mod corners;
 mod fixture;
 mod images;
@@ -14,6 +16,7 @@ mod levels;
 mod pictures;
 mod regions;
 mod round_clip;
+mod sliced;
 mod text_style;
 mod turned;
 

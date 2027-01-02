@@ -1,4 +1,5 @@
 use xxhash_rust::xxh3::xxh3_64;
+use zelazo_ir::MediaFit;
 use zelazo_layout::Rect;
 use zelazo_theme::{Color, FontFamily, FontFeature, Shadow, Typography};
 
@@ -62,6 +63,17 @@ impl Fingerprint {
 
     pub fn radii(&mut self, radii: crate::Radii) -> &mut Self {
         radii.fingerprint(self);
+        self
+    }
+
+    pub fn fit(&mut self, fit: MediaFit) -> &mut Self {
+        let [kind, rest @ ..] = fit.bits();
+        self.tag(kind as u8);
+        if matches!(fit, MediaFit::Sliced(_)) {
+            for word in rest {
+                self.fixed(word.to_le_bytes());
+            }
+        }
         self
     }
 

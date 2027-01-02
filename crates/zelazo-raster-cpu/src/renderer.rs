@@ -330,9 +330,9 @@ impl CpuRenderer {
                 sampling,
             } => {
                 let image = pass.assets.image(source).map(|image| {
-                    let [_, _, width, height] =
-                        fit.place([rect.x, rect.y, rect.width, rect.height], (image.width, image.height));
-                    self.levels.drawn(source, image, (width, height), *sampling)
+                    let boxed = [rect.x, rect.y, rect.width, rect.height];
+                    let drawn = fit.drawn(boxed, (image.width, image.height));
+                    self.levels.drawn(source, image, drawn, *sampling)
                 });
                 let pixmap = image.and_then(|image| self.pictures.get(&image, *tint));
                 draw_or_missing(surface, (*rect, *fit, *sampling), pixmap.as_ref(), command, pass);

@@ -1,5 +1,5 @@
 use bytemuck::{Pod, Zeroable};
-use zelazo_ir::{MediaFit, Sampling};
+use zelazo_ir::Sampling;
 use zelazo_layout::Rect;
 use zelazo_raster_cpu::text_bars;
 use zelazo_scene::{Command, Op, glyph_color};
@@ -176,7 +176,7 @@ pub(crate) struct Built {
     /// It can touch the window.
     pub drawn: bool,
     pub glyphs: u32,
-    /// Its one quad shows this texture.
+    /// The texture the quads that show one show.
     pub texture: Option<u32>,
     /// An image, video frame or canvas without pixels, drawn as the placeholder.
     pub missing_media: bool,
@@ -421,50 +421,7 @@ pub(crate) fn build_one(
                 }
                 decorate(out, false);
             }
-            Op::Image { rect, source, .. } | Op::Video { rect, source, .. } | Op::Canvas { rect, source, .. } => {
-                let (kind, tint, fit, sampling) = match &command.op {
-                    Op::Video {
-                        fit, tint, sampling, ..
-                    } => (MediaKind::Video, *tint, *fit, *sampling),
-                    Op::Canvas { tint, .. } => (MediaKind::Canvas, *tint, MediaFit::Fill, Sampling::Linear),
-                    Op::Image {
-                        fit, tint, sampling, ..
-                    } => (MediaKind::Image, *tint, *fit, *sampling),
-                    _ => (MediaKind::Image, Color::white(), MediaFit::Fill, Sampling::Linear),
-                };
-                built.volatile = true;
-                let boxed_size = (rect.width, rect.height);
-                // An image's size does not depend on the level, so the level can follow the placed picture like the CPU's.
-                let drawn = match resources.media_size(kind, source, boxed_size) {
-                    Some(size) if kind == MediaKind::Image && fit != MediaFit::Fill => {
-                        let [_, _, width, height] = fit.place(rect_array(*rect), size);
-                        (width, height)
-                    }
-                    _ => boxed_size,
-                };
-                built.texture = resources.media(kind, source, sampling, drawn);
-                if built.texture.is_some() {
-                    // The quad stays within the box (its bounds), the picture placed by `fit` may stick out of it.
-                    let size = resources.media_size(kind, source, (rect.width, rect.height));
-                    let shape = match size {
-                        Some(size) if fit != MediaFit::Fill => {
-                            let [x, y, width, height] = fit.place(rect_array(*rect), size);
-                            Rect::new(x, y, width, height)
-                        }
-                        _ => *rect,
-                    };
-                    let params = match (sampling, resources.shared_place(), size) {
-                        (Sampling::Nearest, None, Some(texels)) => Place::nearest_params(texels),
-                        (_, place, _) => Place::params(place),
-                    };
-                    out.push(boxed(command, shape, tint, params));
-                } else if kind == MediaKind::Video && resources.video_waiting(source) {
-                    built.texture = None;
-                } else {
-                    built.missing_media = true;
-                    out.push(boxed(command, *rect, PLACEHOLDER, [0.0, 0.0, KIND_FILL, 0.0]));
-                }
-            }
+            Op::Image { .. } | Op::Video { .. } | Op::Canvas { .. } => media(command, resources, &mut built, out),
         }
     }
     Ok(built)
@@ -473,12 +430,13 @@ pub(crate) fn build_one(
 mod glyphs;
 mod gradient;
 pub(crate) mod kept;
+mod media;
 mod parts;
 
 #[cfg(test)]
 use self::glyphs::split;
 pub(crate) use self::glyphs::text_glyphs;
-use self::{glyphs::glyph_at, gradient::gradient, parts::push_box};
+use self::{glyphs::glyph_at, gradient::gradient, media::media, parts::push_box};
 
 #[cfg(test)]
 mod kept_tests;

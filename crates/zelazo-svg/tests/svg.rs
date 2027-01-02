@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use zelazo_app::{App, Element, Task, ViewCx};
-use zelazo_ir::{Align, Dimension, LayoutStyle, Size, Style, Token};
+use zelazo_ir::{Align, Dimension, LayoutStyle, MediaFit, NineSlice, Size, Style, Token};
 use zelazo_scene::{Assets, MemoryAssets, Rgba8Image};
 use zelazo_svg::{Fit, Ink, Svg, SvgAssets, SvgError, SvgSource};
 use zelazo_test::Harness;
@@ -345,4 +345,35 @@ fn a_mask_named_by_its_text_stays_white_and_is_reported() {
     };
     assert_eq!(codes(true), [zelazo_ir::Code::UntintedMask]);
     assert_eq!(codes(false), []);
+}
+
+#[test]
+fn a_drawing_cut_along_its_borders_keeps_their_width_at_the_scale_of_the_display() {
+    struct Framed;
+
+    impl App for Framed {
+        type Msg = ();
+
+        fn update(&mut self, (): ()) -> Task<()> {
+            Task::none()
+        }
+
+        fn view(&self, _: &ViewCx) -> Element<()> {
+            let slice = NineSlice::new(20, 10, 0).borders([0, 0, 0, 10]);
+            Element::image("bar", SvgSource::new("bar", 20, 10).colors())
+                .width(80.0)
+                .height(20.0)
+                .style(Style::default().fit(MediaFit::Sliced(slice)))
+        }
+    }
+
+    for scale in [1.0, 1.5, 2.0] {
+        let assets = SvgAssets::new().with("bar", BAR).unwrap();
+        let mut h = Harness::new(Framed).scale(scale).assets(assets);
+        let frame = h.frame().unwrap();
+        let red = (0..150)
+            .take_while(|x| frame.pixel(*x, 5) == Some([255, 0, 0, 255]))
+            .count();
+        assert_eq!(red, (10.0 * scale) as usize, "at {scale}");
+    }
 }
