@@ -1,9 +1,11 @@
 //! Text areas: the caret moves by the lines the text is wrapped into, as the area paints them.
+use std::ops::Range;
+
 use zelazo_app::{AnyMsg, Key, Modifiers};
 use zelazo_behavior::{TextField, TurningText, byte_to_char, char_to_byte};
-use zelazo_ir::{Node, NodeKey, Role, Value, WritingDirection};
+use zelazo_ir::{Node, NodeKey, Role, TextAlign, Value, WritingDirection};
 use zelazo_layout::Point;
-use zelazo_text::base_direction;
+use zelazo_text::{TextEngine, base_direction};
 use zelazo_theme::Typography;
 
 use crate::{HarnessError, cause::Reason, harness::HarnessCore, input::KeyOutcome, pointer, undo::EditKind};
@@ -38,6 +40,8 @@ pub(crate) struct Wrapped {
     /// Of every line, from the top of the text.
     tops: Vec<f32>,
     line_height: f32,
+    typography: Typography,
+    wrap: (f32, TextAlign),
     left: f32,
     top: f32,
     direction: WritingDirection,
@@ -78,6 +82,20 @@ impl Wrapped {
             WritingDirection::Ltr => x > on_line.fold(f32::NEG_INFINITY, f32::max),
             WritingDirection::Rtl => x < on_line.fold(f32::INFINITY, f32::min),
         }
+    }
+
+    /// Whether one of these `chars` is under a window point.
+    pub(crate) fn covers(&self, engine: &mut TextEngine, chars: &Range<usize>, point: Point) -> bool {
+        let line = self.line_at(point);
+        let (x, y) = (point.x - self.left, point.y - self.top);
+        let line_top = self.tops.get(line as usize).copied().unwrap_or(0.0);
+        if !(line_top..line_top + self.line_height).contains(&y) {
+            return false;
+        }
+        engine
+            .selected_spans(&self.value, &self.typography, chars, Some(self.wrap), self.direction)
+            .iter()
+            .any(|span| span.line == line && (span.left..span.right).contains(&x))
     }
 
     /// The byte of the value nearest to a window point.
@@ -143,6 +161,8 @@ impl HarnessCore {
             places,
             tops,
             line_height: typography.line_height,
+            typography,
+            wrap: (width, align),
             left: rect.x,
             top: rect.y,
             direction,

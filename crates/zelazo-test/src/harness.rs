@@ -191,6 +191,7 @@ pub struct HarnessCore {
     pub(crate) reported_modifiers: Modifiers,
     /// The word or line a double or triple click selected in a text field: a drag extends by that unit.
     pub(crate) text_drag: Option<crate::text_press::TextDrag>,
+    pub(crate) text_move: Option<crate::text_move::TextMove>,
     /// A scroll bar held down with the pointer.
     pub(crate) bar_grab: Option<crate::scroll_bar::BarGrab>,
     /// A drag of the pointer scrolls (see `Harness::drag_scrolls`), and the press that may be doing so.
@@ -296,6 +297,7 @@ impl HarnessCore {
             held_modifiers: Modifiers::NONE,
             reported_modifiers: Modifiers::NONE,
             text_drag: None,
+            text_move: None,
             bar_grab: None,
             drag_scroll: false,
             pan: None,

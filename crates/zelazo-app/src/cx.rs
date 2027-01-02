@@ -187,6 +187,7 @@ pub struct ViewCx {
     text: Arc<BTreeMap<NodeKey, TextCursor>>,
     typed_in: Option<NodeKey>,
     selected_all: Option<NodeKey>,
+    text_drop: Option<(NodeKey, usize)>,
     composition: Option<Composition>,
     /// Only what changes of the focus and the carets of the nodes in it builds the view again.
     focus_read: Arc<Mutex<focus::FocusRead>>,
@@ -260,6 +261,7 @@ impl ViewCx {
             text: Arc::default(),
             typed_in: None,
             selected_all: None,
+            text_drop: None,
             composition: None,
             focus_read: Arc::default(),
             hover: None,
@@ -308,6 +310,7 @@ impl ViewCx {
             text: Arc::new(ui.text.clone()),
             typed_in: ui.typed_in.clone(),
             selected_all: ui.selected_all.clone(),
+            text_drop: ui.text_drop.clone(),
             composition: ui.composition.clone(),
             hover: ui.hover.clone(),
             pressed: ui.pressed.clone(),

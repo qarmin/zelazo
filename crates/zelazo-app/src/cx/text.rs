@@ -43,6 +43,14 @@ impl ViewCx {
         self.selected_all.as_ref() == Some(&key)
     }
 
+    /// The byte of the value of the text field with this key where selected text that is dragged over the field would go,
+    /// whether or not it has the focus: a field marks the place.
+    pub fn text_drop(&self, key: &str) -> Option<usize> {
+        let key = self.asks_focus_of(key);
+        let (field, at) = self.text_drop.as_ref()?;
+        (*field == key).then_some(*at)
+    }
+
     /// The selected part of the text field with this key, as a byte range of its value, whether or not it has the
     /// focus; `None` when nothing is selected. What a menu of the field or a counter of selected characters reads.
     pub fn selection(&self, key: &str) -> Option<Range<usize>> {

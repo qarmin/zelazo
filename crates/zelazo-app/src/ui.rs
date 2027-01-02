@@ -90,6 +90,9 @@ pub struct UiStore {
     /// The text field whose whole text is selected by Ctrl+A, which moves no text out of sight (`ViewCx::is_all_selected`).
     #[serde(skip)]
     pub selected_all: Option<NodeKey>,
+    /// Where selected text dragged over the window would go: the field and the byte of its value.
+    #[serde(skip)]
+    pub text_drop: Option<(NodeKey, usize)>,
     /// Gone with the next key press of the input method, so not part of the saved format either.
     #[serde(skip)]
     pub composition: Option<Composition>,
@@ -135,6 +138,7 @@ impl Default for UiStore {
             far_starts: crate::far_start::FarStarts::default(),
             typed_in: None,
             selected_all: None,
+            text_drop: None,
             composition: None,
             borrowed: Vec::new(),
             in_view: ToldInView::default(),

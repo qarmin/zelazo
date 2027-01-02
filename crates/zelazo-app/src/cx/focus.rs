@@ -88,6 +88,10 @@ impl ViewCx {
                 .map(|composition| &composition.key);
             nodes.find(asked).cloned()
         };
+        let dropped = || {
+            let fields = ui.text_drop.iter().chain(&self.text_drop).map(|(field, _)| field);
+            fields.filter(|_| self.text_drop != ui.text_drop).find(asked).cloned()
+        };
         let caret = || {
             if *self.text == ui.text {
                 return None;
@@ -105,6 +109,7 @@ impl ViewCx {
             .or_else(|| changed(self.typed_in.as_ref(), ui.typed_in.as_ref()))
             .or_else(|| changed(self.selected_all.as_ref(), ui.selected_all.as_ref()))
             .or_else(composed)
+            .or_else(dropped)
             .or_else(caret)
     }
 }

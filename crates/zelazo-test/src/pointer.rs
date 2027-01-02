@@ -47,7 +47,7 @@ impl HarnessCore {
     /// is a text field that can be edited. A node that is held pressed decides instead, wherever the pointer went, and
     /// what is carried (`Element::carries`) before that.
     pub fn cursor_at(&self, x: f32, y: f32) -> Cursor {
-        if let Some(cursor) = self.carry_cursor() {
+        if let Some(cursor) = self.carry_cursor().or_else(|| self.text_move_cursor()) {
             return cursor;
         }
         let chosen = |node: &Node| {
@@ -105,6 +105,7 @@ impl HarnessCore {
         self.point_at_hint(under.as_ref());
         if self.tracker.pressed().is_none() {
             self.carry_cancel();
+            self.text_move_cancel();
         }
         // A view that shows something for the hovered node is built again now, so every question asked
         // after the pointer moved sees it.
@@ -251,6 +252,7 @@ impl HarnessCore {
         self.down_told_at_rest = false;
         self.late_focus = None;
         self.carry_cancel();
+        self.text_move_cancel();
         self.press_modifiers = modifiers;
         self.press_start = match (&aim.target, point) {
             (Some(key), Some(point)) => Some(self.start_of_press(key, point)),
@@ -300,7 +302,8 @@ impl HarnessCore {
             }
         } else {
             if let (Some(point), false) = (aim.point, self.handles(key, EventKind::PointerDown))
-                && self.place_text_caret(key, point, modifiers.shift, clicks)?
+                && ((clicks < 2 && !modifiers.shift && self.text_move_start(key, point)?)
+                    || self.place_text_caret(key, point, modifiers.shift, clicks)?)
             {
                 self.runtime.focus_by_pointer(key)?;
                 return Ok(());
@@ -368,7 +371,8 @@ impl HarnessCore {
                 self.apply_late_focus(late)?;
             }
         }
-        if self.tracker.pressed() == self.runtime.ui().focus.as_ref() {
+        let moved_text = self.text_move_end(aim.point.or(self.pointer))?;
+        if !moved_text && self.tracker.pressed() == self.runtime.ui().focus.as_ref() {
             self.offer_selection();
         }
         if let Some(late) = late_down {
@@ -377,7 +381,7 @@ impl HarnessCore {
         if let Some(late) = &late {
             self.ask_editor_menu(late, stood)?;
         }
-        let carried = self.carry_drop(aim.point.or(self.pointer))?;
+        let carried = self.carry_drop(aim.point.or(self.pointer))? || moved_text;
         let was_hold = self.runtime.release_held(false);
         let dragged = std::mem::take(&mut self.dragged);
         let dropped = self

@@ -75,6 +75,7 @@ mod strip;
 mod tape;
 mod tape_diff;
 mod tape_stored;
+mod text_move;
 mod text_press;
 mod themes;
 mod tree;

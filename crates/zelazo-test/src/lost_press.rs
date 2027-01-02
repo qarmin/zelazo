@@ -15,7 +15,7 @@ impl HarnessCore {
         let heard = self
             .dragged_node()
             .is_some_and(|dragged| self.handles(dragged, EventKind::DragCancel));
-        if !self.carrying() && !heard && !self.drags_number() {
+        if !self.carrying() && !self.moves_text() && !heard && !self.drags_number() {
             return None;
         }
         Some(self.take_press_away().map_or(KeyOutcome::Ignored, KeyOutcome::Message))

@@ -187,6 +187,19 @@ impl TextArea<'_> {
             (Some(shown), Some(width)) => self.marks(shown, &look, (width, line_height)),
             _ => Vec::new(),
         };
+        let drop = self
+            .cx
+            .text_drop(self.key)
+            .zip(wrap_width)
+            .and_then(|(at, width)| {
+                self.marks(&Shown::at(&self.value, at), &look, (width, line_height))
+                    .pop()
+            })
+            .map(|mark| Mark {
+                name: "drop".to_owned(),
+                caret: false,
+                ..mark
+            });
         let reveal = marks.iter().find(|mark| mark.caret).map(|caret| {
             let height = self.cx.viewport(self.key).map_or(look.height, |size| size.height);
             let view = (height - look.padding.top - look.padding.bottom).max(line_height);
@@ -244,6 +257,7 @@ impl TextArea<'_> {
         children.extend(
             (caret.into_iter().zip([popup])).map(|(mark, popup)| fill(mark, look.caret_color()).with_children(popup)),
         );
+        children.extend(drop.map(|mark| fill(mark, look.caret_color())));
         let field = Element::new(self.key, Role::TextArea)
             .named(self.name)
             .state(State {
