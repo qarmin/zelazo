@@ -123,6 +123,7 @@ impl HarnessCore {
         self.sync_pictures();
         static REMEMBER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         self.runtime.sync_view();
+        self.follow_loaded_fonts();
         self.updates_pending.then(self.runtime.take_update_costs());
         let views_before = self.runtime.view_us();
         let mut stages = Stages {

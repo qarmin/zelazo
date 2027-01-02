@@ -89,6 +89,11 @@ pub trait TextMetrics: Send + Sync {
         None
     }
 
+    /// Whether the fonts have every character of `text` (see `ViewCx::can_draw`). `None` from metrics that do not know.
+    fn can_draw(&self, _text: &str) -> Option<bool> {
+        None
+    }
+
     /// How large a tree is in `room` with the type of `theme` (see `ViewCx::measure`). `None` from metrics that
     /// cannot lay out.
     fn tree_size(&self, _root: &Node, _theme: &Arc<Theme>, _room: Room) -> Option<Size<f32>> {

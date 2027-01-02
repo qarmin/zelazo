@@ -1,9 +1,10 @@
 //! The application's own fonts: characters the bundled fonts lack stop showing as boxes, in this harness only.
 
-use zelazo_app::{App, Element, Task, ViewCx};
+use zelazo_app::{App, Element, Key, Modifiers, Space, Task, ViewCx};
 use zelazo_ir::Code;
 use zelazo_test::Harness;
 use zelazo_text::JETBRAINS_MONO_REGULAR;
+use zelazo_widgets::{ElementExt, column, text_input};
 
 struct Arrows;
 
@@ -210,4 +211,51 @@ fn pictures_in_a_scrolled_list_are_repainted_whole() {
     h.send(2.0);
     h.set_theme(zelazo_theme::Theme::light());
     h.assert_clean();
+}
+
+struct Field;
+
+impl App for Field {
+    type Msg = String;
+
+    fn update(&mut self, _: String) -> Task<String> {
+        Task::none()
+    }
+
+    fn view(&self, cx: &ViewCx) -> Element<String> {
+        let wide = cx.text_width("\u{2191}\u{2191}", "type.body").unwrap_or_default();
+        column(
+            cx,
+            "root",
+            Space::Md,
+            [
+                text_input(cx, "name", "Name", "\u{2191}\u{2191}\u{2191}")
+                    .build()
+                    .on_input(|text| text),
+                Element::text("wide", format!("{wide:.2}")),
+                Element::text("draws", format!("{:?}", cx.can_draw("\u{2191}"))),
+            ],
+        )
+    }
+}
+
+/// The view asks the fonts where the caret stands, so it is built again when they change.
+#[test]
+fn a_font_added_later_moves_the_caret_of_the_open_field() {
+    let caret = |h: &mut Harness<Field>| {
+        h.focus("name").unwrap();
+        h.press_key(Key::End, Modifiers::NONE).unwrap();
+        h.frame().unwrap();
+    };
+    let harness = || Harness::new(Field).size(300, 200).allow(Code::MissingGlyph);
+    let mut early = harness().font(JETBRAINS_MONO_REGULAR.to_vec());
+    caret(&mut early);
+    let mut late = harness();
+    caret(&mut late);
+    assert_eq!(late.text("draws").as_deref(), Some("Some(false)"));
+    assert!(late.png().unwrap() != early.png().unwrap());
+    late.add_font(JETBRAINS_MONO_REGULAR.to_vec()).unwrap();
+    assert_eq!(late.text("draws").as_deref(), Some("Some(true)"));
+    assert_eq!(late.text("wide"), early.text("wide"));
+    assert!(late.png().unwrap() == early.png().unwrap());
 }

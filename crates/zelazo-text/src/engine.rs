@@ -63,6 +63,8 @@ pub struct TextEngine {
     /// The data of the added fonts, so an engine with system fonts can be made with the same ones.
     added_data: Vec<Blob<u8>>,
     system: bool,
+    /// The system's fonts may be loaded for a text that needs them.
+    system_when_missing: bool,
     layouts: LayoutContext<()>,
     pub(crate) shaped: TextCache<(StyleKey, Option<u32>), Arc<ShapedText>>,
     widths: TextCache<(StyleKey, Base), ContentWidths>,
@@ -131,6 +133,7 @@ impl TextEngine {
             han_changes: 0,
             added_data: Vec::new(),
             system,
+            system_when_missing: false,
             layouts: LayoutContext::new(),
             shaped: TextCache::new(CACHE_LIMIT),
             widths: TextCache::new(CACHE_LIMIT),

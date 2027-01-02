@@ -11,14 +11,15 @@ impl HarnessCore {
     /// Measures, shapes and paints with `text` from now on (a window gives it the system's fonts); the next frame is
     /// laid out and painted from scratch.
     pub fn set_text_engine(&mut self, text: SharedText) {
-        self.runtime.set_text_metrics(Arc::new(EngineMetrics(text.clone())));
         self.text = text;
         self.fonts_changed();
     }
 
-    /// The same texts may be set in other glyphs now, in every window.
+    /// The same texts may be set in other glyphs now, in every window, and the views that measured one are built again.
     fn fonts_changed(&mut self) {
         self.fonts_revision += 1;
+        self.runtime
+            .set_text_metrics(Arc::new(EngineMetrics(self.text.clone())));
         self.renderer = self.renderer.renewed(self.text.clone());
         self.drop_frame();
         self.dirty.add(Reason::Settings);
@@ -65,14 +66,28 @@ impl HarnessCore {
     /// one never pays for the scan of every installed font. The harness gets an engine of its own.
     pub fn system_fonts_when_missing(&mut self) {
         if self.text.same_engine(&SHARED_TEXT) {
-            self.set_text_engine(self.text.private_copy());
+            self.text = self.text.private_copy();
         }
+        self.text.with(TextEngine::load_system_fonts_when_missing);
         self.system_fonts_when_missing = true;
+        // A view that asked what the fonts have is told something else now.
+        self.fonts_changed();
     }
 
     /// The system's fonts were loaded because a frame lacked glyphs (see `system_fonts_when_missing`).
     pub fn loaded_system_fonts(&self) -> bool {
         self.loaded_system_fonts
+    }
+
+    /// The view asked `ViewCx::can_draw`, which loaded the system's fonts: it is built again, as it may have measured a
+    /// text before that.
+    pub(crate) fn follow_loaded_fonts(&mut self) {
+        if self.system_fonts_when_missing && self.text.with(|engine| engine.uses_system_fonts()) {
+            self.system_fonts_when_missing = false;
+            self.loaded_system_fonts = true;
+            self.fonts_changed();
+            self.runtime.sync_view();
+        }
     }
 
     /// When the frame being built lacks glyphs and the system's fonts are wanted for that: loads them; true when the

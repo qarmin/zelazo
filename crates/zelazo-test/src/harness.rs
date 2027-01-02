@@ -40,6 +40,10 @@ impl TextMetrics for EngineMetrics {
         zelazo_text::base_direction(text, direction)
     }
 
+    fn can_draw(&self, text: &str) -> Option<bool> {
+        Some(self.0.with(|engine| engine.can_draw(text)))
+    }
+
     fn wrapped_carets(
         &self,
         text: &str,

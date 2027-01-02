@@ -90,6 +90,13 @@ impl ViewCx {
         Some(metrics.caret_offsets(text, &typography, self.direction))
     }
 
+    /// Whether the fonts have every character of `text`, so that it shows no boxes: an application asks it with the name of
+    /// a language in its own script before it offers that language. A window that loads the system's fonts only when a text
+    /// needs them loads them for this answer too. `None` without a text engine.
+    pub fn can_draw(&self, text: &str) -> Option<bool> {
+        self.text_metrics.as_ref()?.can_draw(text)
+    }
+
     /// The direction the lines of `text` run in here. `None` without a text engine.
     pub fn base_direction(&self, text: &str) -> Option<WritingDirection> {
         Some(self.text_metrics.as_ref()?.base_direction(text, self.direction))

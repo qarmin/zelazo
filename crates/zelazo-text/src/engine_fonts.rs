@@ -3,9 +3,26 @@
 use std::sync::Arc;
 
 use parley::fontique::{Blob, Collection};
+use zelazo_theme::{FontFamily, TextAdvances, Typography};
 
 use super::{FontError, TextEngine};
 use crate::han::HanVariant;
+
+/// The glyph a font draws for a character it lacks.
+const NOTDEF: u32 = 0;
+
+/// What a text is set in to see whether the fonts have it: every family falls back to the same ones.
+const PLAIN: Typography = Typography {
+    family: FontFamily::Sans,
+    size: 16.0,
+    weight: 400,
+    line_height: 24.0,
+    letter_spacing: 0.0,
+    italic: false,
+    advances: TextAdvances::Fractional,
+    features: Vec::new(),
+    parts: Vec::new(),
+};
 
 impl TextEngine {
     /// The system's fonts as a fallback for characters the bundled ones lack (CJK, symbols): what a window shows.
@@ -70,6 +87,26 @@ impl TextEngine {
             return true;
         }
         false
+    }
+
+    /// Lets `can_draw` load the system's fonts when the others lack a character.
+    pub fn load_system_fonts_when_missing(&mut self) {
+        self.system_when_missing = true;
+    }
+
+    /// Whether the fonts have a glyph for every character of `text`.
+    pub fn can_draw(&mut self, text: &str) -> bool {
+        let complete = self.has_glyphs(text);
+        if complete || !std::mem::take(&mut self.system_when_missing) {
+            return complete;
+        }
+        self.load_system_fonts() && self.has_glyphs(text)
+    }
+
+    fn has_glyphs(&mut self, text: &str) -> bool {
+        let shaped = self.shape(text, &PLAIN, None);
+        let mut runs = shaped.runs.iter();
+        runs.all(|run| run.glyphs.iter().all(|glyph| glyph.id != NOTDEF) && run.undrawable_pictures() == 0)
     }
 
     pub fn uses_system_fonts(&self) -> bool {
