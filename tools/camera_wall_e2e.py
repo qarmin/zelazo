@@ -34,6 +34,8 @@ def main(binary: str, work: str) -> None:
 
         wait(lambda: shown(4), "four cameras on screen")
         start = call("window")
+        if not start["keeps_awake"]:
+            fail("the wall asks for the screen to stay on and it is not kept on")
         time.sleep(2.0)
         end = call("window")
         frames = end["presented_frames"] - start["presented_frames"]

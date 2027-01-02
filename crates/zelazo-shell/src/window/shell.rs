@@ -207,6 +207,7 @@ impl Shell {
             ime_composing: false,
             pacing,
             visibility: visibility::Visibility::default(),
+            awake: crate::awake::Awake::default(),
             #[cfg(windows)]
             taskbar: crate::taskbar::Taskbar::default(),
             tray_seen: None,

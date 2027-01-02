@@ -19,13 +19,15 @@ pub(super) struct Visibility {
     minimized: bool,
     /// The application took the window off the screen (`WindowRequest::Visible`).
     withdrawn: bool,
+    /// The system put the application into the background (Android).
+    suspended: bool,
     checked: Option<Instant>,
 }
 
 impl Visibility {
     /// The system hides the whole window: nothing is drawn and its streams hear they are hidden.
     pub(super) fn hidden(&self) -> bool {
-        self.occluded || self.minimized || self.withdrawn
+        self.occluded || self.minimized || self.withdrawn || self.suspended
     }
 
     /// Reads the minimized state where the system can tell it; `true` when it changed.
@@ -51,6 +53,14 @@ impl<A: App> Handler<A> {
     pub(super) fn set_withdrawn(&mut self, withdrawn: bool) {
         let was = self.visibility.hidden();
         self.visibility.withdrawn = withdrawn;
+        self.visibility_changed(was);
+    }
+
+    /// The application went to the background or came back. Its update runs before this returns: the system may end a
+    /// process in the background without another word.
+    pub(super) fn set_suspended(&mut self, suspended: bool) {
+        let was = self.visibility.hidden();
+        self.visibility.suspended = suspended;
         self.visibility_changed(was);
     }
 
@@ -90,7 +100,8 @@ impl<A: App> Handler<A> {
         let hidden = self.visibility.hidden();
         if hidden != was {
             if hidden {
-                let gone = self.visibility.minimized || self.visibility.withdrawn;
+                let seen = &self.visibility;
+                let gone = seen.minimized || seen.withdrawn || seen.suspended;
                 self.session.out_of_sight(gone);
             }
             self.session.harness_mut().set_occluded(hidden);

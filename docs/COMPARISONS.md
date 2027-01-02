@@ -354,6 +354,8 @@ What zelazo has next to the toolkits that were checked in this repository. A cel
 | an icon in the tray with a menu, the window hidden there instead of closed (`App::tray`) | yes (`tray` feature, off by default) |
 | progress and a count on the button of the taskbar (`Task::window`) | partial (only Windows) |
 | notifications and system sounds (`Task::notify`, `Task::play_sound`) | partial (not on macOS) |
+| the screen kept on while a film plays (`App::keep_awake`), released by a hidden window | yes (GNOME and KDE on X11 need the feature `system-preferences`) |
+| the application told that it is in the background and that memory is short (`App::window_changed`, `App::memory_low`) | yes (memory on Android only) |
 | one running instance | no (open decision 92) |
 | the size and place of the window for the next start (`WindowPlacement` of `App::on_close`), left out when its monitor is gone | yes (no place on Wayland) |
 | accessibility (AccessKit): roles, names, states, actions (press, focus, set and step a value, open and close, scroll), which item of how many and the one the keys are at, modal dialogs, the language, per window; off at run time | yes (`accessibility` feature, off by default) |

@@ -77,6 +77,19 @@ pub trait App: 'static {
         None
     }
 
+    /// Keep the screen on and the computer from falling asleep by itself: while a film plays, a presentation runs or a
+    /// recipe is followed with wet hands. Asked after every update, in force only while a window of the application can be
+    /// seen; `false` (the default) leaves it to the user's settings.
+    fn keep_awake(&self) -> bool {
+        false
+    }
+
+    /// The system is short of memory and may end the application: the message that drops what can be made again (pictures,
+    /// caches), or `None`. Android and iOS only, desktops do not say it.
+    fn memory_low(&self) -> Option<Self::Msg> {
+        None
+    }
+
     /// The language of the texts on screen as a BCP 47 tag (`pl`, `zh-TW`), such as `Catalog::locale`: a screen reader reads
     /// them with a voice of that language. `None` (the default) leaves it to the reader.
     fn language(&self) -> Option<String> {

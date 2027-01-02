@@ -59,6 +59,9 @@ pub struct WindowStats {
     /// The application's clock does not follow the wall: only `clock`, `wait` and inputs with a time move it.
     #[serde(default)]
     pub clock_frozen: bool,
+    /// The screen is kept on for the application (`App::keep_awake`) because one of its windows can be seen.
+    #[serde(default)]
+    pub keeps_awake: bool,
     /// What animates by itself stands (`ViewCx::still`).
     #[serde(default)]
     pub still: bool,

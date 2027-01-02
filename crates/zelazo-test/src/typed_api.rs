@@ -121,6 +121,11 @@ impl<A: App> Harness<A> {
         Ok(self.runtime_mut().press_tray(press)?)
     }
 
+    /// Tells the application that the system is short of memory (see [`App::memory_low`]), as Android and iOS do.
+    pub fn memory_low(&mut self) {
+        self.runtime_mut().memory_low();
+    }
+
     fn runtime_unmarked(&mut self) -> &mut Runtime<A> {
         self.core
             .runtime

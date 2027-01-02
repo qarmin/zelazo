@@ -35,6 +35,13 @@ pub(super) struct Place {
     access: Option<crate::access::Accessibility>,
 }
 
+impl Place {
+    /// The window and whether it can be seen.
+    pub(super) fn sight(&self) -> Option<(&super::visibility::Visibility, &winit::window::Window)> {
+        self.gfx.as_ref().map(|gfx| (&self.visibility, &*gfx.window))
+    }
+}
+
 impl<A: App> Handler<A> {
     fn trade_place(&mut self, place: &mut Place) {
         std::mem::swap(&mut self.place_id, &mut place.id);

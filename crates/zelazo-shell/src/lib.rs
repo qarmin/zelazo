@@ -19,6 +19,7 @@ pub mod access;
 mod activation;
 #[cfg(target_os = "android")]
 mod android_services;
+mod awake;
 mod blink;
 #[cfg(any(feature = "cpu", feature = "glow"))]
 mod buffer_age;
@@ -67,6 +68,8 @@ mod touch;
 #[cfg(all(feature = "tray", not(any(target_os = "android", target_family = "wasm"))))]
 mod tray;
 mod wall;
+#[cfg(all(target_os = "linux", feature = "wayland"))]
+mod wayland_display;
 #[cfg(target_family = "wasm")]
 mod web_clipboard;
 #[cfg(all(target_family = "wasm", feature = "wgpu"))]

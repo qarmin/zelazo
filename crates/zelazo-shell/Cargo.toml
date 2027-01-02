@@ -16,7 +16,7 @@ accessibility = ["dep:accesskit", "dep:accesskit_winit"]
 # The system clipboard through arboard; without it copy and paste stay inside the process (`MemoryPlatform`).
 clipboard = ["dep:arboard", "dep:rustix", "dep:wl-clipboard-rs", "dep:x11rb"]
 # The display servers a Linux build can talk to; each also pulls its softbuffer and winit support.
-x11 = ["winit/x11", "softbuffer?/x11", "softbuffer?/x11-dlopen"]
+x11 = ["winit/x11", "dep:x11rb", "softbuffer?/x11", "softbuffer?/x11-dlopen"]
 wayland = ["winit/wayland", "winit/wayland-dlopen", "dep:wayland-client", "dep:wayland-backend", "dep:wayland-protocols", "dep:rustix", "rustix/time", "softbuffer?/wayland", "softbuffer?/wayland-dlopen"]
 # The system's fonts as a fallback for glyphs the built-in fonts lack (CJK, emoji); fontconfig is loaded at run time.
 system-fonts = ["zelazo-text/system-fonts"]
@@ -77,7 +77,7 @@ futures-lite = { version = "2.7.0", default-features = false, optional = true }
 libc = "0.2.192"
 wayland-backend = { version = "0.3.17", features = ["client_system"], optional = true }
 wayland-client = { version = "0.31.15", optional = true }
-wayland-protocols = { version = "0.32.13", features = ["client", "staging"], optional = true }
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"], optional = true }
 zbus = { version = "6.8.0", default-features = false, features = ["default-rt", "proxy"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -99,18 +99,19 @@ windows-sys = { version = "0.101.0", features = [
     "Win32_Media_Audio",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
+    "Win32_System_Power",
     "Win32_UI_Accessibility",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-# Files with the copy or cut mark on the clipboard (`file_clipboard.rs`), which arboard cannot offer; both already come
-# with arboard there.
+# Files with the copy or cut mark on the clipboard (`file_clipboard.rs`), which arboard cannot offer, and the screen saver of
+# X11 (`awake/x11.rs`); both already come with arboard there.
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))'.dependencies]
 rustix = { version = "1.1.7", default-features = false, features = ["std", "event"], optional = true }
 wl-clipboard-rs = { version = "0.9.5", optional = true }
-x11rb = { version = "0.14.0", optional = true }
+x11rb = { version = "0.14.0", features = ["screensaver"], optional = true }
 
 # The fake pointer of the X11 drag tests (`file_clipboard/x11_drag.rs`).
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))'.dev-dependencies]

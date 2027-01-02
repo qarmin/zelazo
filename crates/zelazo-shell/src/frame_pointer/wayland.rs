@@ -11,7 +11,7 @@ use wayland_client::{
 };
 use winit::{
     event_loop::ActiveEventLoop,
-    raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle},
+    raw_window_handle::{HasWindowHandle, RawWindowHandle},
     window::Window,
 };
 
@@ -29,15 +29,8 @@ pub(super) struct Listener {
 
 impl Listener {
     pub(super) fn new(event_loop: &ActiveEventLoop) -> Result<Self, String> {
-        let handle = event_loop.display_handle().map_err(|error| error.to_string())?;
-        let RawDisplayHandle::Wayland(display) = handle.as_raw() else {
-            return Err("the event loop has no Wayland display".to_owned());
-        };
-        // SAFETY: the display belongs to winit's event loop, which outlives this connection (the handler drops
-        // it in `exiting`); a foreign display is not closed when the connection is dropped.
-        let backend =
-            unsafe { wayland_backend::client::Backend::from_foreign_display(display.display.as_ptr().cast()) };
-        let connection = Connection::from_backend(backend);
+        let connection =
+            crate::wayland_display::connection(event_loop)?.ok_or("the event loop has no Wayland display")?;
         let (globals, queue) = registry_queue_init::<Clicks>(&connection).map_err(|error| error.to_string())?;
         for global in globals.contents().clone_list() {
             if global.interface == WlSeat::interface().name {

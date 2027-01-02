@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod answer;
+mod awake;
 mod capture;
 mod cursor;
 mod events;
@@ -155,6 +156,7 @@ struct Handler<A: App> {
     ime_composing: bool,
     pacing: pacing::Pacing,
     visibility: visibility::Visibility,
+    awake: crate::awake::Awake,
     #[cfg(windows)]
     taskbar: crate::taskbar::Taskbar,
     /// The update after which the tray was last brought up to date.
@@ -265,6 +267,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
             self.session.harness_mut().set_text_scale(scale);
             self.stale = true;
         }
+        self.set_suspended(false);
         if let Some(gfx) = &mut self.gfx {
             if std::mem::take(&mut self.surface_released) {
                 match gfx.link.resume(&gfx.window) {
@@ -374,6 +377,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
     /// must be gone before that, and `resumed` makes it again.
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         if cfg!(target_os = "android") {
+            self.set_suspended(true);
             self.release_timers();
             self.stale = true;
             // The window's surface must be gone before the system takes the window; a painter that can keep its
@@ -387,11 +391,17 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         }
     }
 
+    fn memory_warning(&mut self, _event_loop: &ActiveEventLoop) {
+        self.session.harness_mut().memory_low();
+        self.request_frame_if_needed();
+    }
+
     /// The windows go while the loop can still tell the system: tasks that run on are waited for after it, and until
     /// then a window dropped later would stay on the screen, dead.
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         // Its objects live on winit's connection to the display, which closes with the loop.
         self.frame_pointer = crate::frame_pointer::FramePointer::default();
+        self.awake = crate::awake::Awake::default();
         #[cfg(feature = "accessibility")]
         {
             self.access = None;
@@ -422,6 +432,7 @@ impl<A: App> ApplicationHandler<ShellEvent> for Handler<A> {
         self.apply_window_asks();
         self.follow_tray();
         self.sync_windows(event_loop);
+        self.follow_awake(event_loop);
         self.wait_for_what_comes(event_loop);
         self.request_frames_of_other_windows();
     }

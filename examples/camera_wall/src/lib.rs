@@ -61,6 +61,11 @@ fn growing(direction: FlexDirection, gap: f32) -> LayoutStyle {
 impl App for Wall {
     type Msg = Msg;
 
+    /// Nobody touches a wall of cameras, and it has to be seen all the same.
+    fn keep_awake(&self) -> bool {
+        true
+    }
+
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         let Msg::Show(count) = msg;
         self.shown = count.clamp(1, MAX_CAMERAS);

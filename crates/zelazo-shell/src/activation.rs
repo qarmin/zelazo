@@ -18,15 +18,14 @@ pub(crate) fn focus(window: &Window, token: &str) {
 #[cfg(all(target_os = "linux", feature = "wayland"))]
 mod wayland {
     use wayland_client::{
-        Connection, Dispatch, Proxy, QueueHandle, delegate_noop,
+        Connection, Dispatch, QueueHandle, delegate_noop,
         globals::{GlobalListContents, registry_queue_init},
-        protocol::{wl_registry, wl_surface::WlSurface},
+        protocol::wl_registry,
     };
     use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
-    use winit::{
-        raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle},
-        window::Window,
-    };
+    use winit::window::Window;
+
+    use crate::wayland_display;
 
     pub(super) enum Answer {
         Asked,
@@ -49,24 +48,10 @@ mod wayland {
     delegate_noop!(Asking: XdgActivationV1);
 
     pub(super) fn activate(window: &Window, token: &str) -> Result<Answer, String> {
-        let display = window.display_handle().map_err(|error| error.to_string())?;
-        let handle = window.window_handle().map_err(|error| error.to_string())?;
-        let (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(handle)) =
-            (display.as_raw(), handle.as_raw())
-        else {
+        let Some(connection) = wayland_display::connection(window)? else {
             return Ok(Answer::NotWayland);
         };
-        // SAFETY: the display belongs to winit's event loop, which outlives this connection; a foreign display is not
-        // closed when the connection is dropped.
-        let backend =
-            unsafe { wayland_backend::client::Backend::from_foreign_display(display.display.as_ptr().cast()) };
-        let connection = Connection::from_backend(backend);
-        // SAFETY: the pointer is the `wl_surface` of `window`, which is borrowed for as long as the proxy lives.
-        let surface = unsafe {
-            wayland_backend::client::ObjectId::from_ptr(WlSurface::interface(), handle.surface.as_ptr().cast())
-        }
-        .map_err(|error| error.to_string())?;
-        let surface = WlSurface::from_id(&connection, surface).map_err(|error| error.to_string())?;
+        let surface = wayland_display::surface(&connection, window)?;
         let (globals, queue) = registry_queue_init::<Asking>(&connection).map_err(|error| error.to_string())?;
         let activation: XdgActivationV1 = globals
             .bind(&queue.handle(), 1..=1, ())
