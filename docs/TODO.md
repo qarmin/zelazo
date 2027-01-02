@@ -186,7 +186,7 @@ The CPU renderer keeps two copies of the frame (the vello_cpu pixmap and the sof
 - Android: a display density changed while the app runs (`adb shell wm density`) did not rescale it until a restart; winit may not send `ScaleFactorChanged` there. Verify and handle.
 - Cells of a table (`Table::selects_cells`): an input method cannot begin to compose on a selected cell (only plain letters open the editor with what was typed; F2 or Enter first), a selection is one block (no Ctrl+press for a second one), no handle at the corner of the block to fill cells by dragging, and columns stand still (`TableColumn::frozen`) only at the start of the row, rows not at all.
 - `VirtualList::measure_rows` is only for `virtual_list` (`virtual_grid` and `table` have rows of one height) and a scroll bar dragged over rows not seen yet jumps where their guessed heights were wrong.
-- `VirtualList::keep_rows_in_view` (rows that come above do not move the ones in view) is only for `virtual_list`: `table`, `tree_view` and `virtual_grid` have rows without names the framework knows, so they still jump; `ViewCx::hold_rows` is what they would use. A scroll bar held by the pointer does not know of the rows that came and goes back to the place under the pointer with its next step.
+- `keep_rows_in_view` (rows that come above do not move the ones in view) is missing in `virtual_grid`, where a cell that comes moves the ones after it sideways too.
 - A widget that lays out with a fixed width of its own (`dock`, charts) needs the caller to pass one that fits a phone's window (`examples/gallery/src/fit.rs`).
 
 ## Look

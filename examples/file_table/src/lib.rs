@@ -301,6 +301,7 @@ impl App for FileTable {
             .selected(self.tree.selected_row(&self.tree_rows))
             .reveal_selected(self.tree.reveal)
             .sticky_parents(true)
+            .keep_rows_in_view()
             .build(Msg::Folder);
         let panes = Element::container("panes")
             .layout(LayoutStyle {

@@ -43,6 +43,7 @@ mod fuzzy;
 mod grip;
 mod held_band;
 mod held_parents;
+mod held_rows;
 mod icons;
 mod input_group;
 mod key_caps;

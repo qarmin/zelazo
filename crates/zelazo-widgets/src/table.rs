@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{cell::OnceCell, sync::Arc};
 
 use cells::Cells;
 use columns::Place;
@@ -58,6 +58,10 @@ pub struct Table<'a> {
     rubber_band: Option<Option<&'a Band>>,
     disabled: bool,
     takes_rest: bool,
+    /// What tells the rows apart where those in view stay in their places.
+    row_name: Option<Box<dyn Fn(usize) -> String + 'a>>,
+    /// Where the table is built for, known once asked.
+    scrolled: OnceCell<ScrollOffset>,
     rows: Rows,
     order: Option<&'a [usize]>,
     reorderable: bool,
@@ -129,6 +133,8 @@ pub fn table<'a>(
         rubber_band: None,
         disabled: false,
         takes_rest: false,
+        row_name: None,
+        scrolled: OnceCell::new(),
         rows: Rows {
             header: cx.controls().table_header,
             under: 0.0,
@@ -365,16 +371,6 @@ impl<'a> Table<'a> {
     ) -> Element<Msg> {
         self.whole_rows = true;
         self.build_with(|_, index, _| vec![row(index)], |_| None, &(Arc::new(on_input) as _))
-    }
-
-    /// Where the rows are built for: on with the row they began with after all of them got another height.
-    fn scroll(&self) -> ScrollOffset {
-        let body = body_key(&self.key);
-        let mut scroll = self.cx.scroll(body.as_str());
-        if let Some(y) = self.cx.hold_equal_rows(body.as_str(), self.rows.row, true) {
-            scroll.y = y;
-        }
-        scroll
     }
 
     fn build_with<Msg: 'static>(

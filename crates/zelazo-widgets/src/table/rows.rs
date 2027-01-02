@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use zelazo_app::Element;
+use zelazo_app::{Element, ScrollOffset};
 use zelazo_behavior::visible_rows;
 use zelazo_ir::{
     Dimension, Edges, Extent, FlexDirection, LayoutStyle, NodeKey, Overflow, Position, Role, Shown, Size, State, Token,
@@ -14,10 +14,11 @@ use super::{OVERSCAN, Table, body_key};
 use crate::{
     cell_selection::CellSpan,
     held_parents::{RowsInView, covered_by},
+    held_rows::hold_named_rows,
     rows::{RowBlock, content_height, scrolled_height},
     selection_band::band_among_rows,
     style::colored,
-    table_input::TableInput,
+    table_input::{SortOrder, TableInput},
 };
 
 /// Where a request scrolls the rows to; sideways only for a cell that is to show.
@@ -28,7 +29,41 @@ pub(super) struct NewPlace {
     y: f64,
 }
 
+impl<'a> Table<'a> {
+    /// Rows that come or go above the ones in view leave those where they are, and the offset goes on by what came (see
+    /// [`crate::VirtualList::keep_rows_in_view`]); `name` tells the rows apart, as the id of a record does. At the very
+    /// start new rows show. Another order ([`Self::sorted`]) is shown from the same offset on.
+    #[must_use]
+    pub fn keep_rows_in_view(mut self, name: impl Fn(usize) -> String + 'a) -> Self {
+        self.row_name = Some(Box::new(name));
+        self
+    }
+}
+
 impl Table<'_> {
+    /// Where the rows are built for: on with the row they began with after all of them got another height, or after others
+    /// came above it.
+    pub(super) fn scroll(&self) -> ScrollOffset {
+        *self.scrolled.get_or_init(|| {
+            let body = body_key(&self.key);
+            let mut scroll = self.cx.scroll(body.as_str());
+            if let Some(name) = &self.row_name {
+                let view = (self.rows_in_view(), OVERSCAN);
+                scroll.y = hold_named_rows(self.cx, body.as_str(), view, self.arranged(), name);
+            } else if let Some(y) = self.cx.hold_equal_rows(body.as_str(), self.rows.row, true) {
+                scroll.y = y;
+            }
+            scroll
+        })
+    }
+
+    /// The order of the rows as a number.
+    fn arranged(&self) -> u64 {
+        self.sort.map_or(0, |(column, order)| {
+            1 + 2 * column as u64 + u64::from(order == SortOrder::Descending)
+        })
+    }
+
     /// Where a new request to show what is selected scrolls the rows to. Only for a new one: rebuilt after the user's
     /// wheel, the rows follow the offset, not the selection.
     pub(super) fn new_place(&self) -> Option<NewPlace> {

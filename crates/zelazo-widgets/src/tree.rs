@@ -11,6 +11,7 @@ use crate::{
     direction::{onward_and_back_keys, sides},
     fill::Height,
     held_parents::{HeldParents, RowsInView, covered_by},
+    held_rows::hold_named_rows,
     rows::{RowBlock, content_height, scrolled_height},
     select_steps::{pressed_step, reached_step, select_key},
     style::{colored, list_frame},
@@ -58,6 +59,7 @@ pub struct TreeView<'a> {
     indent: f32,
     hears_menu: bool,
     sticky_parents: bool,
+    holds_rows: bool,
 }
 
 pub fn tree_view<'a>(
@@ -80,6 +82,7 @@ pub fn tree_view<'a>(
         indent: cx.controls().tree_indent,
         hears_menu: false,
         sticky_parents: false,
+        holds_rows: false,
     }
 }
 
@@ -146,6 +149,14 @@ impl<'a> TreeView<'a> {
         self
     }
 
+    /// Rows that come or go above the ones in view, as when a branch there is read again, leave those where they are, and the
+    /// offset goes on by what came (see [`crate::VirtualList::keep_rows_in_view`]). At the very start new rows show.
+    #[must_use]
+    pub fn keep_rows_in_view(mut self) -> Self {
+        self.holds_rows = true;
+        self
+    }
+
     /// Scrolls the selected row into view whenever `request` changes (see `Element::scroll_to`).
     #[must_use]
     pub fn reveal_selected(mut self, request: u64) -> Self {
@@ -175,20 +186,23 @@ impl<'a> TreeView<'a> {
     ) -> Element<Msg> {
         let on_input: Arc<dyn Fn(TreeInput) -> Msg + Send + Sync> = Arc::new(on_input);
         let mut scroll = self.cx.scroll(&self.key);
-        if let Some(y) = self.cx.hold_equal_rows(&self.key, self.row_height, true) {
-            scroll.y = y;
-        }
         let row = f64::from(self.row_height);
         let viewport = f64::from(self.viewport());
-        // Only for a new request: rebuilt after the user's wheel, the rows follow the offset, not the selection.
-        let new_request = self
-            .reveal
-            .filter(|&request| self.cx.is_new_scroll_request(&self.key, request));
         let view = RowsInView {
             row,
             count: self.rows.len(),
             viewport,
         };
+        if self.holds_rows {
+            let id = |row: usize| self.rows.get(row).map_or("", |row| row.id.as_str());
+            scroll.y = hold_named_rows(self.cx, &self.key, (view, OVERSCAN), 0, id);
+        } else if let Some(y) = self.cx.hold_equal_rows(&self.key, self.row_height, true) {
+            scroll.y = y;
+        }
+        // Only for a new request: rebuilt after the user's wheel, the rows follow the offset, not the selection.
+        let new_request = self
+            .reveal
+            .filter(|&request| self.cx.is_new_scroll_request(&self.key, request));
         let levels = self.sticky_parents.then_some(self.rows);
         let wanted = new_request
             .zip(self.selected)
