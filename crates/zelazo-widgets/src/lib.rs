@@ -126,7 +126,8 @@ pub use completion_state::{
 };
 pub use date_picker::{DAY_CELL, DateInput, DatePicker, DatePickerState, date_key, date_picker};
 pub use dialog::{
-    ButtonOrder, DIALOG_WIDTH, DialogButton, dialog, dialog_buttons, dialog_buttons_labeled, dialog_with_width,
+    ButtonOrder, DIALOG_WIDTH, DialogButton, DialogLabel, dialog, dialog_buttons, dialog_buttons_labeled,
+    dialog_with_width,
 };
 pub use dock::dock;
 pub use dock_float::Floating;

@@ -3,6 +3,7 @@
 
 mod access_keys;
 mod access_keys_form;
+mod access_keys_rows;
 mod advance;
 mod anchored;
 mod animation;

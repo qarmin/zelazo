@@ -212,16 +212,52 @@ pub fn dialog_buttons<Msg: Clone>(
     order: Option<ButtonOrder>,
     buttons: impl IntoIterator<Item = (DialogButton, Msg)>,
 ) -> Element<Msg> {
-    dialog_buttons_labeled(cx, key, order, buttons, |which| which.label().to_owned())
+    dialog_buttons_labeled(cx, key, order, buttons, DialogButton::label)
 }
 
-/// [`dialog_buttons`] with the labels from `label` (a translation catalog) instead of the English ones.
-pub fn dialog_buttons_labeled<Msg: Clone>(
+/// What a button of [`dialog_buttons_labeled`] says; a string is one without an access key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DialogLabel {
+    text: String,
+    access_key: Option<char>,
+}
+
+impl DialogLabel {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            access_key: None,
+        }
+    }
+
+    /// The letter that presses the button with Alt and is underlined in the label (`Element::access_key`).
+    #[must_use]
+    pub fn access_key(mut self, letter: impl Into<Option<char>>) -> Self {
+        self.access_key = letter.into();
+        self
+    }
+}
+
+impl From<String> for DialogLabel {
+    fn from(text: String) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<&str> for DialogLabel {
+    fn from(text: &str) -> Self {
+        Self::new(text)
+    }
+}
+
+/// [`dialog_buttons`] with the labels from `label` (a translation catalog) instead of the English ones, a string or a
+/// [`DialogLabel`] with the letter of the button.
+pub fn dialog_buttons_labeled<Msg: Clone, Label: Into<DialogLabel>>(
     cx: &ViewCx,
     key: &str,
     order: Option<ButtonOrder>,
     buttons: impl IntoIterator<Item = (DialogButton, Msg)>,
-    label: impl Fn(DialogButton) -> String,
+    label: impl Fn(DialogButton) -> Label,
 ) -> Element<Msg> {
     let order = order.unwrap_or_else(ButtonOrder::of_this_system);
     let mut buttons: Vec<_> = buttons.into_iter().collect();
@@ -239,13 +275,15 @@ pub fn dialog_buttons_labeled<Msg: Clone>(
             ..LayoutStyle::default()
         })
         .with_children(buttons.into_iter().map(|(which, msg)| {
+            let label: DialogLabel = label(which).into();
             let button = button(
                 cx,
                 NodeKey::joined(key, &format!("-{}", which.id())).as_str(),
-                label(which),
+                label.text,
             )
             .kind(which.kind())
-            .on_press(msg);
+            .on_press(msg)
+            .access_key(label.access_key);
             if which == DialogButton::Discard {
                 button.destructive()
             } else if Some(which) == default {

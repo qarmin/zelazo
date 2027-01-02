@@ -28,6 +28,7 @@ pub struct Tabs<'a> {
     icons: Vec<Option<ImageSource>>,
     fades_into: Option<&'a str>,
     hints: Vec<Option<String>>,
+    access_keys: Vec<Option<char>>,
     widest_label: Option<f32>,
 }
 
@@ -53,6 +54,7 @@ pub fn tabs<'a>(
         icons: Vec::new(),
         fades_into: None,
         hints: Vec::new(),
+        access_keys: Vec::new(),
         widest_label: None,
     }
 }
@@ -86,6 +88,14 @@ impl<'a> Tabs<'a> {
     #[must_use]
     pub fn hints(mut self, hints: impl IntoIterator<Item = Option<impl Into<String>>>) -> Self {
         self.hints = hints.into_iter().map(|hint| hint.map(Into::into)).collect();
+        self
+    }
+
+    /// The letter of each tab, in the order of the tabs, that selects it with Alt from anywhere in the window and is
+    /// underlined in its label (`Element::access_key`); `None` or a missing entry leaves a tab without one.
+    #[must_use]
+    pub fn access_keys(mut self, letters: impl IntoIterator<Item = impl Into<Option<char>>>) -> Self {
+        self.access_keys = letters.into_iter().map(Into::into).collect();
         self
     }
 
@@ -243,7 +253,8 @@ impl<'a> Tabs<'a> {
                     move |_| Some(pick(index))
                 })),
                 EventKind::Press,
-            );
+            )
+            .access_key(self.access_keys.get(index).copied().flatten());
         let tab = if selected { tab } else { tab.on_drag_rest(pick(index)) };
         let tab = match close.map(Arc::clone) {
             Some(close) => tab.on_middle_press(move |_| close(index)),

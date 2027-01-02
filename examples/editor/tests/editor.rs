@@ -293,7 +293,10 @@ fn closing_the_window_asks_before_the_text_is_lost() {
     assert!(!h.app().asks_to_discard, "Enter on the focused Cancel keeps the text");
     assert!(!h.take_quit());
     assert!(!h.runtime_mut().ask_to_close());
-    h.click("discard-buttons-discard").unwrap();
+    h.press_key(Key::Char('c'), Modifiers::ALT).unwrap();
+    assert!(!h.app().asks_to_discard, "the letter of Cancel");
+    assert!(!h.runtime_mut().ask_to_close());
+    h.press_key(Key::Char('d'), Modifiers::ALT).unwrap();
     assert!(h.take_quit());
 }
 
